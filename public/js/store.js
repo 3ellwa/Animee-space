@@ -354,6 +354,13 @@ if (!read('serverOrderV2', false)) {
   if (settings.provider === 'megaplay') { settings = { ...settings, provider: '' }; write('settings', settings); }
   write('serverOrderV2', true);
 }
+// Until Nov 30, 2026 a server you clicked once became the start for every title (cinemee kept
+// opening everything on Rigel). Once, drop that: each show still remembers its own server.
+// AnimeParadise stays, since that one is a real setting synced with your account.
+if (!read('serverOrderV3', false)) {
+  if (settings.provider && settings.provider !== 'animeparadise') { settings = { ...settings, provider: '' }; write('settings', settings); }
+  write('serverOrderV3', true);
+}
 export const getSettings = () => ({ ...settings });
 export function setSetting(key, value) {
   settings = { ...settings, [key]: value };

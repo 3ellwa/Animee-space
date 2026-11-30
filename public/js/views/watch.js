@@ -561,8 +561,9 @@ export async function viewWatch(id, query, alive) {
       }
       tried.add(src.provider);
       if (chosenServer) {
-        if (src.provider === chosenServer) store.setSetting('provider', chosenServer);
-        else if (!note.dataset.sticky) showNote(`${esc(serverName({ id: chosenServer }))} couldn't play this one, so <b>${esc(serverName({ id: src.provider }))}</b> is playing.`);
+        // A server you click is remembered for this show only (onStarted saves it), never as the
+        // start for every title: one click on Rigel once sent all of cinemee to Rigel.
+        if (src.provider !== chosenServer && !note.dataset.sticky) showNote(`${esc(serverName({ id: chosenServer }))} couldn't play this one, so <b>${esc(serverName({ id: src.provider }))}</b> is playing.`);
         chosenServer = null;
       }
       // Reflect the provider that actually resolved, not merely the first one tried.
