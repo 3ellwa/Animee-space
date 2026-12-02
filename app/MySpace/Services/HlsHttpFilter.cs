@@ -12,14 +12,15 @@ using HttpStringContent = Windows.Web.Http.HttpStringContent;
 namespace MySpace.Services;
 
 /// <summary>
-/// The web client the player hands to Windows for one stream. It adds the host's headers, repairs
-/// playlists Windows can't read (see <see cref="HlsPlaylistFix"/>) and, when the pieces are spread
+/// The web client the player hands to Windows for one stream. It adds the host's headers, asks
+/// again for playlists that came back as an error page, and, when the pieces are spread
 /// over mirror hosts, moves to another mirror when one refuses this connection (some answer 403 or
 /// never answer), then keeps using the one that worked.
 /// </summary>
 public sealed class HlsHttpFilter(IReadOnlyDictionary<string, string> headers) : IHttpFilter
 {
-    private static readonly TimeSpan TryTimeout = TimeSpan.FromSeconds(12);
+    // Long enough for a whole ~1.5 MB piece on a 0.7 Mbps line, in case the answer is buffered.
+    private static readonly TimeSpan TryTimeout = TimeSpan.FromSeconds(25);
     private static readonly TimeSpan BadFor = TimeSpan.FromMinutes(3);
 
     private readonly HttpBaseProtocolFilter _inner = new() { AllowUI = false };
@@ -39,12 +40,26 @@ public sealed class HlsHttpFilter(IReadOnlyDictionary<string, string> headers) :
         return await MirroredAsync(request, ct);
     }
 
+    /// <summary>
+    /// A playlist that comes back as something else (Cloudflare's "Attention Required" page, a 403)
+    /// makes Windows give up on the whole stream with ManifestParseFailure, so it is asked for again
+    /// a couple of times before Windows sees the answer.
+    /// </summary>
     private async Task<HttpResponseMessage> PlaylistAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        var response = await _inner.SendRequestAsync(request).AsTask(ct);
-        if (!response.IsSuccessStatusCode) return response;
-        var text = await response.Content.ReadAsStringAsync().AsTask(ct);
-        if (!text.StartsWith("#EXTM3U", StringComparison.Ordinal)) return response;
+        HttpResponseMessage response;
+        string text;
+        for (var attempt = 1; ; attempt++)
+        {
+            response = await _inner.SendRequestAsync(attempt == 1 ? request : Clone(request, request.RequestUri)).AsTask(ct);
+            text = response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync().AsTask(ct) : "";
+            if (text.StartsWith("#EXTM3U", StringComparison.Ordinal)) break;
+            var shown = text.Length > 0 ? text[..Math.Min(80, text.Length)].ReplaceLineEndings(" ") : "(no body)";
+            Log.Warn($"player: playlist {request.RequestUri.Host}{request.RequestUri.AbsolutePath} came back {(int)response.StatusCode}: {shown} (try {attempt})");
+            if (attempt == 3) return response;
+            response.Dispose();
+            await Task.Delay(TimeSpan.FromSeconds(attempt), ct);
+        }
         var (fixedText, hosts) = HlsPlaylistFix.Rewrite(text, PreferredHost);
         // Pieces spread over more than one host are mirrors of each other.
         if (hosts.Count > 1)

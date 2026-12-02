@@ -3,9 +3,10 @@ using System.Text;
 namespace MySpace.Core.Playback;
 
 /// <summary>
-/// Small repairs to HLS playlists before Windows reads them. Some hosts write addresses as
-/// "//host/path" (no scheme), which the Windows HLS reader refuses as a parse failure, and spread
-/// the same pieces over several mirror hosts, some of which refuse some connections.
+/// Rewrites HLS playlists before Windows reads them. Sora's newer hosting writes piece addresses as
+/// "//host/path" (no scheme) and spreads the same pieces over several mirror hosts, some of which
+/// refuse some connections; making the addresses absolute lets the player point them all at the
+/// mirror that works. (Windows itself reads "//host" addresses fine.)
 /// </summary>
 public static class HlsPlaylistFix
 {

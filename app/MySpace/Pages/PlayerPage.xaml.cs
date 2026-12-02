@@ -241,6 +241,14 @@ public sealed partial class PlayerPage : Page
         var http = new WinHttp.HttpClient(new HlsHttpFilter(stream.Headers));
         var created = await AdaptiveMediaSource.CreateFromUriAsync(stream.Manifest, http);
         if (ct.IsCancellationRequested) return true;
+        // A playlist that briefly came back as an error page fails the whole stream; one more go.
+        if (created.Status is AdaptiveMediaSourceCreationStatus.ManifestParseFailure or AdaptiveMediaSourceCreationStatus.ManifestDownloadFailure)
+        {
+            Log.Info($"player: {source.Id} stream refused ({created.Status}), trying once more");
+            try { await Task.Delay(TimeSpan.FromSeconds(2), ct); } catch (OperationCanceledException) { return true; }
+            created = await AdaptiveMediaSource.CreateFromUriAsync(stream.Manifest, http);
+            if (ct.IsCancellationRequested) return true;
+        }
         if (created.Status != AdaptiveMediaSourceCreationStatus.Success)
         {
             Log.Warn($"player: {source.Id} stream refused: {created.Status} {created.ExtendedError?.Message}");
