@@ -7,6 +7,9 @@ namespace MySpace.Services;
 
 public sealed record TitleRef(Site Site, string Id);
 
+/// <summary>Play this episode (the player picks the server and audio).</summary>
+public sealed record PlayRequest(Site Site, string Id, int Episode);
+
 /// <summary>Moves the main frame between pages. Set up by the main window.</summary>
 public static class Navigation
 {
@@ -18,6 +21,13 @@ public static class Navigation
     {
         _frame = frame;
         frame.Navigated += (_, _) => Navigated?.Invoke();
+        // A page that can't be built (bad markup, a failing constructor) would otherwise leave
+        // the click doing nothing at all.
+        frame.NavigationFailed += (_, e) =>
+        {
+            Log.Error($"couldn't open {e.SourcePageType.Name}", e.Exception);
+            e.Handled = true;
+        };
     }
 
     public static bool CanGoBack => _frame?.CanGoBack ?? false;
@@ -28,6 +38,8 @@ public static class Navigation
     }
 
     public static void ToTitle(Site site, string id) => Go(typeof(DetailsPage), new TitleRef(site, id));
+
+    public static void ToPlayer(Site site, string id, int episode) => Go(typeof(PlayerPage), new PlayRequest(site, id, episode));
 
     public static void ToSearch(string text) => Go(typeof(SearchPage), text);
 

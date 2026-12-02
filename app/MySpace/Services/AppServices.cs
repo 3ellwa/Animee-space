@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MySpace.Core.Account;
 using MySpace.Core.Api;
 using MySpace.Core.Library;
+using MySpace.Core.Playback;
 using MySpace.Core.Data;
 using MySpace.Core.Search;
 using MySpace.Core.Sites;
@@ -35,10 +36,18 @@ public static class AppServices
         services.AddSingleton(sp => new LibraryStore(db, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new AccountClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<ISessionTokenStore, CredentialTokenStore>();
+        // Native playback sources, tried in this order; video goes straight from them to this PC.
+        services.AddSingleton<IMatchCache>(sp => new StoreMatchCache(sp.GetRequiredService<LibraryStore>()));
+        services.AddSingleton<IReadOnlyList<IEpisodeSource>>(sp => new IEpisodeSource[]
+        {
+            new KickAssAnimeSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
+            new AnimeParadiseSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
+        });
         services.AddSingleton(sp => new LibraryService(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         services.AddSingleton(sp => new AccountService(
             sp.GetRequiredService<AccountClient>(), sp.GetRequiredService<ISessionTokenStore>(),
             sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new PlayerSettings(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<AccountService>()));
         Provider = services.BuildServiceProvider();
 
         // The saved session is checked in the background; the library works meanwhile.

@@ -80,7 +80,7 @@
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="services:LibraryItem">
-                                    <controls:LibraryCard Item="{x:Bind}" />
+                                    <controls:LibraryCard Item="{x:Bind}" Resume="True" />
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>

@@ -46,6 +46,7 @@ public sealed partial class DetailsPage : Page
         };
         foreach (var list in new System.Collections.Specialized.INotifyCollectionChanged[] { ViewModel.RelatedSeasons, ViewModel.TvSeasons, ViewModel.Cast, ViewModel.Related, ViewModel.Recommendations, ViewModel.Episodes })
             list.CollectionChanged += (_, _) => Bindings.Update();
+        ViewModel.Episodes.CollectionChanged += (_, _) => UpdatePlayButton();
 
         var site = ViewModel.Site;
         AccentDot.Fill = new SolidColorBrush(Controls.Colors.FromHex(site.AccentHex));
@@ -60,6 +61,56 @@ public sealed partial class DetailsPage : Page
         Bindings.Update();
         BuildLibraryMenus(site);
         await Task.WhenAll(ViewModel.LoadAsync(), ShowLibraryAsync());
+    }
+
+    // ---------- episodes ----------
+
+    /// <summary>Anime episodes play in the app; movies, TV and manga open in later steps.</summary>
+    private bool CanPlay => ViewModel.Site.Site == Site.Animee;
+
+    private void OnEpisodePrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is not Button button || button.Tag is not int number) return;
+        button.IsEnabled = CanPlay;
+        var watched = _entry?.WatchedEpisodes.Contains(number) == true;
+        button.Opacity = watched ? 0.6 : 1;
+        ToolTipService.SetToolTip(button, CanPlay ? (watched ? "Watched · play again" : "Play") : null);
+    }
+
+    /// <summary>Continue where you were, the next unwatched episode, or episode 1.</summary>
+    private int? PlayTarget()
+    {
+        if (!CanPlay) return null;
+        var numbers = ViewModel.Episodes.Select(ep => ep.Number).Where(n => n > 0).Order().ToList();
+        if (_entry is { Episode: > 0 } entry)
+        {
+            var finished = entry.WatchedEpisodes.Contains(entry.Episode) && (entry.Duration == 0 || entry.Time == 0 || entry.Time > entry.Duration * 0.85);
+            if (!finished) return entry.Episode;
+            var next = numbers.FirstOrDefault(n => n > entry.Episode);
+            if (next > 0) return next;
+        }
+        return numbers.Count > 0 ? numbers[0] : null;
+    }
+
+    private void UpdatePlayButton()
+    {
+        var target = PlayTarget();
+        PlayButton.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
+        if (target is { } n)
+        {
+            PlayText.Text = _entry is { Episode: > 0 } e && e.Episode == n && e.Time > 0 ? $"Continue episode {n}" : $"Watch episode {n}";
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PlayButton, PlayText.Text);
+        }
+    }
+
+    private void OnPlay(object sender, RoutedEventArgs e)
+    {
+        if (PlayTarget() is { } n) Navigation.ToPlayer(ViewModel.Site.Site, ViewModel.Id, n);
+    }
+
+    private void OnEpisodeClick(object sender, RoutedEventArgs e)
+    {
+        if (CanPlay && (sender as FrameworkElement)?.Tag is int number) Navigation.ToPlayer(ViewModel.Site.Site, ViewModel.Id, number);
     }
 
     // ---------- library ----------
@@ -105,6 +156,7 @@ public sealed partial class DetailsPage : Page
 
     private void ShowEntry()
     {
+        UpdatePlayButton();
         var site = ViewModel.Site.Site;
         var status = _entry?.Status ?? ListStatus.None;
         var listed = status != ListStatus.None;

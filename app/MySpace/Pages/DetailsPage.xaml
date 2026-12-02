@@ -131,6 +131,12 @@
 
                             <!-- Your library: list, favourite, rating (synced with the websites when signed in). -->
                             <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button x:Name="PlayButton" Click="OnPlay" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontSize="14" Glyph="&#xE768;" />
+                                        <TextBlock x:Name="PlayText" Text="Watch episode 1" />
+                                    </StackPanel>
+                                </Button>
                                 <DropDownButton x:Name="ListButton" AutomationProperties.Name="Library list">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <FontIcon x:Name="ListIcon" FontSize="14" Glyph="&#xE710;" />
@@ -242,12 +248,18 @@
                             Style="{StaticResource MutedTextStyle}"
                             Text="{x:Bind EmptyEpisodesText, Mode=OneWay}"
                             Visibility="{x:Bind NoEpisodes, Mode=OneWay}" />
-                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.Episodes}">
+                        <ItemsRepeater x:Name="EpisodeList" ElementPrepared="OnEpisodePrepared" ItemsSource="{x:Bind ViewModel.Episodes}">
                             <ItemsRepeater.Layout>
                                 <UniformGridLayout ItemsStretch="Fill" MinColumnSpacing="12" MinItemWidth="340" MinRowSpacing="8" />
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="models:Episode">
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="{x:Bind ShortLabel}"
+                                        Click="OnEpisodeClick"
+                                        Style="{StaticResource CardButtonStyle}"
+                                        Tag="{x:Bind Number}">
                                     <Grid
                                         Padding="14,10"
                                         Background="{ThemeResource GraphiteBrush}"
@@ -275,6 +287,7 @@
                                             Style="{StaticResource MutedTextStyle}"
                                             Text="{x:Bind AirDate}" />
                                     </Grid>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>

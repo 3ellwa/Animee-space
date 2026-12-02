@@ -63,6 +63,30 @@ public sealed partial class MainWindow : Window
 
     private bool _flushedOnClose;
 
+    /// <summary>Full screen for the player: no title bar, no menu, the whole display.</summary>
+    /// <summary>How the player wants the window: normal, full screen, or a small always-on-top picture.</summary>
+    public void SetPlayerMode(PlayerWindowMode mode)
+    {
+        var bare = mode != PlayerWindowMode.Normal;
+        AppTitleBar.Visibility = bare ? Visibility.Collapsed : Visibility.Visible;
+        Root.RowDefinitions[0].Height = bare ? new GridLength(0) : new GridLength(48);
+        NavView.IsPaneVisible = !bare;
+        switch (mode)
+        {
+            case PlayerWindowMode.FullScreen:
+                AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+                break;
+            case PlayerWindowMode.PictureInPicture:
+                var overlay = CompactOverlayPresenter.Create();
+                overlay.InitialSize = CompactOverlaySize.Medium;
+                AppWindow.SetPresenter(overlay);
+                break;
+            default:
+                AppWindow.SetPresenter(AppWindowPresenterKind.Default);
+                break;
+        }
+    }
+
     private void ShowAccount()
     {
         var account = AppServices.Get<AccountService>();
@@ -145,3 +169,5 @@ public sealed partial class MainWindow : Window
         if (text.Length > 0) Navigation.ToSearch(text);
     }
 }
+
+public enum PlayerWindowMode { Normal, FullScreen, PictureInPicture }
