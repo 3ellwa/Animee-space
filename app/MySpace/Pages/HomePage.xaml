@@ -66,6 +66,27 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- Continue: what you started, on any service (from your library on this PC). -->
+                <StackPanel x:Name="ContinueSection" Spacing="12" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Continue where you left off" />
+                    <ScrollViewer
+                        HorizontalScrollBarVisibility="Auto"
+                        HorizontalScrollMode="Enabled"
+                        VerticalScrollBarVisibility="Disabled"
+                        VerticalScrollMode="Disabled">
+                        <ItemsRepeater ItemsSource="{x:Bind Continue}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="16" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="services:LibraryItem">
+                                    <controls:LibraryCard Item="{x:Bind}" />
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </ScrollViewer>
+                </StackPanel>
+
                 <ItemsRepeater ItemsSource="{x:Bind ViewModel.Rows}">
                     <ItemsRepeater.Layout>
                         <StackLayout Spacing="36" />

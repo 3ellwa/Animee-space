@@ -129,6 +129,31 @@
                                 Click="OnToggleStory"
                                 Content="Read more" />
 
+                            <!-- Your library: list, favourite, rating (synced with the websites when signed in). -->
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <DropDownButton x:Name="ListButton" AutomationProperties.Name="Library list">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon x:Name="ListIcon" FontSize="14" Glyph="&#xE710;" />
+                                        <TextBlock x:Name="ListText" Text="Add to library" />
+                                    </StackPanel>
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout x:Name="ListMenu" Placement="BottomEdgeAlignedLeft" />
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                                <ToggleButton x:Name="FavouriteButton" AutomationProperties.Name="Favourite" Click="OnFavourite" ToolTipService.ToolTip="Favourite">
+                                    <FontIcon x:Name="FavouriteIcon" FontSize="14" Glyph="&#xEB51;" />
+                                </ToggleButton>
+                                <DropDownButton x:Name="RatingButton" AutomationProperties.Name="Your rating" ToolTipService.ToolTip="Your rating">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon FontSize="14" Glyph="&#xE734;" />
+                                        <TextBlock x:Name="RatingText" Text="Rate" />
+                                    </StackPanel>
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout x:Name="RatingMenu" Placement="BottomEdgeAlignedLeft" />
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </StackPanel>
+
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Click="OnTrailer" Visibility="{x:Bind HasTrailer, Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">

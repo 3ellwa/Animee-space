@@ -3,12 +3,12 @@ using Microsoft.Data.Sqlite;
 namespace MySpace.Core.Data;
 
 /// <summary>
-/// The app's one SQLite file (cache now; library, progress and settings later). All work runs on a
+/// The app's one SQLite file: response cache, library and progress, small settings. All work runs on a
 /// background thread behind one lock, so the UI thread never waits on disk.
 /// </summary>
 public sealed class AppDatabase : IAsyncDisposable
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     private readonly SqliteConnection _connection;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -56,6 +56,33 @@ public sealed class AppDatabase : IAsyncDisposable
                   fetched_ms INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS http_cache_fetched ON http_cache (fetched_ms);
+                """);
+        }
+        if (version < 2)
+        {
+            // Library: one row per title per site, in the sites' own packed format (see LibraryEntry),
+            // plus what the app shows offline. rev counts local edits so a sync reply never
+            // overwrites a change made while the request was in flight.
+            Execute("""
+                CREATE TABLE IF NOT EXISTS library (
+                  site INTEGER NOT NULL,
+                  id TEXT NOT NULL,
+                  s INTEGER NOT NULL DEFAULT 0,
+                  ep INTEGER NOT NULL DEFAULT 0,
+                  t INTEGER NOT NULL DEFAULT 0,
+                  d INTEGER NOT NULL DEFAULT 0,
+                  w TEXT,
+                  u INTEGER NOT NULL DEFAULT 0,
+                  dirty INTEGER NOT NULL DEFAULT 0,
+                  rev INTEGER NOT NULL DEFAULT 0,
+                  name TEXT, cover TEXT, format TEXT, total INTEGER, year INTEGER,
+                  PRIMARY KEY (site, id)
+                );
+                CREATE INDEX IF NOT EXISTS library_dirty ON library (site, dirty);
+                CREATE TABLE IF NOT EXISTS kv (
+                  key TEXT PRIMARY KEY,
+                  value TEXT NOT NULL
+                );
                 """);
         }
         if (version != SchemaVersion) Execute($"PRAGMA user_version = {SchemaVersion};");

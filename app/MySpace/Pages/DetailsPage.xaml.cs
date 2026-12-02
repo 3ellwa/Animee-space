@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using MySpace.Core.Library;
 using MySpace.Core.Sites;
 using MySpace.Services;
 using MySpace.ViewModels;
@@ -57,7 +58,106 @@ public sealed partial class DetailsPage : Page
             _ => "",
         };
         Bindings.Update();
-        await ViewModel.LoadAsync();
+        BuildLibraryMenus(site);
+        await Task.WhenAll(ViewModel.LoadAsync(), ShowLibraryAsync());
+    }
+
+    // ---------- library ----------
+
+    private static readonly ListStatus[] ListChoices =
+        [ListStatus.Watching, ListStatus.Planning, ListStatus.Completed, ListStatus.OnHold, ListStatus.Dropped, ListStatus.NotInterested];
+
+    private LibraryEntry? _entry;
+
+    private void BuildLibraryMenus(SiteInfo site)
+    {
+        ListMenu.Items.Clear();
+        foreach (var status in ListChoices)
+        {
+            var item = new RadioMenuFlyoutItem { Text = LibraryEntry.StatusLabel(status, site.Site), GroupName = "list", Tag = status };
+            item.Click += OnListChoice;
+            ListMenu.Items.Add(item);
+        }
+        ListMenu.Items.Add(new MenuFlyoutSeparator());
+        var remove = new MenuFlyoutItem { Text = "Remove from library", Tag = "remove" };
+        remove.Click += OnRemoveFromLibrary;
+        ListMenu.Items.Add(remove);
+
+        RatingMenu.Items.Clear();
+        for (var r = 10; r >= 1; r--)
+        {
+            var item = new RadioMenuFlyoutItem { Text = $"{r} / 10", GroupName = "rating", Tag = r };
+            item.Click += OnRatingChoice;
+            RatingMenu.Items.Add(item);
+        }
+        RatingMenu.Items.Add(new MenuFlyoutSeparator());
+        var clear = new MenuFlyoutItem { Text = "Clear rating", Tag = 0 };
+        clear.Click += OnRatingChoice;
+        RatingMenu.Items.Add(clear);
+    }
+
+    private async Task ShowLibraryAsync()
+    {
+        try { _entry = await AppServices.Get<LibraryService>().GetAsync(ViewModel.Site.Site, ViewModel.Id); }
+        catch (Exception error) { Log.Error("reading the library entry failed", error); _entry = null; }
+        ShowEntry();
+    }
+
+    private void ShowEntry()
+    {
+        var site = ViewModel.Site.Site;
+        var status = _entry?.Status ?? ListStatus.None;
+        var listed = status != ListStatus.None;
+        ListText.Text = listed ? LibraryEntry.StatusLabel(status, site) : "Add to library";
+        ListIcon.Glyph = listed ? "\uE73E" : "\uE710";
+        foreach (var item in ListMenu.Items.OfType<RadioMenuFlyoutItem>()) item.IsChecked = item.Tag is ListStatus s && s == status;
+        ListMenu.Items.OfType<MenuFlyoutItem>().First(i => i.Tag is "remove").IsEnabled = _entry is { IsEmpty: false };
+
+        var favourite = _entry?.IsFavourite == true;
+        FavouriteButton.IsChecked = favourite;
+        FavouriteIcon.Glyph = favourite ? "\uEB52" : "\uEB51";
+        ToolTipService.SetToolTip(FavouriteButton, favourite ? "Remove from favourites" : "Add to favourites");
+
+        var rating = _entry?.Rating ?? 0;
+        RatingText.Text = rating > 0 ? $"{rating} / 10" : "Rate";
+        foreach (var item in RatingMenu.Items.OfType<RadioMenuFlyoutItem>()) item.IsChecked = item.Tag is int r && r == rating;
+    }
+
+    private async Task EditLibraryAsync(Func<LibraryService, Core.Models.Title, Task<LibraryEntry>> edit)
+    {
+        if (ViewModel.Title is not { } title) return;
+        try { _entry = await edit(AppServices.Get<LibraryService>(), title); }
+        catch (Exception error) { Log.Error("library change failed", error); }
+        ShowEntry();
+    }
+
+    private async void OnListChoice(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is ListStatus status)
+            await EditLibraryAsync((library, title) => library.SetStatusAsync(title, status));
+    }
+
+    private async void OnFavourite(object sender, RoutedEventArgs e)
+    {
+        var favourite = FavouriteButton.IsChecked == true;
+        await EditLibraryAsync((library, title) => library.SetFavouriteAsync(title, favourite));
+    }
+
+    private async void OnRatingChoice(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is int rating)
+            await EditLibraryAsync((library, title) => library.SetRatingAsync(title, rating));
+    }
+
+    private async void OnRemoveFromLibrary(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await AppServices.Get<LibraryService>().RemoveAsync(ViewModel.Site.Site, ViewModel.Id);
+            _entry = null;
+        }
+        catch (Exception error) { Log.Error("removing from library failed", error); }
+        ShowEntry();
     }
 
     private void OnToggleStory(object sender, RoutedEventArgs e)

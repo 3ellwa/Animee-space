@@ -26,6 +26,7 @@ public sealed partial class DetailsViewModel : ObservableObject
     }
 
     public SiteInfo Site { get; }
+    public string Id => _id;
 
     [ObservableProperty] public partial Title? Title { get; set; }
     [ObservableProperty] public partial bool IsLoading { get; set; } = true;

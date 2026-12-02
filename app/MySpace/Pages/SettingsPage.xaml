@@ -9,6 +9,35 @@
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Settings" />
 
             <StackPanel Spacing="10">
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Account" />
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="AccountName" />
+                        <TextBlock x:Name="AccountInfo" Style="{StaticResource MutedTextStyle}" TextTrimming="None" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="SignInButton" Click="OnSignIn" Content="Sign in" Style="{StaticResource AccentButtonStyle}" />
+                        <Button x:Name="CreateButton" Click="OnCreateAccount" Content="Create account" />
+                        <Button x:Name="SyncButton" Click="OnSyncNow" Content="Sync now" />
+                        <DropDownButton x:Name="SignOutButton" Content="Sign out">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Click="OnSignOut" Tag="keep" Text="Sign out on this PC" />
+                                    <MenuFlyoutItem Click="OnSignOut" Tag="remove" Text="Sign out and remove my library from this PC" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Click="OnSignOut" Tag="everywhere" Text="Sign out on every device" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Spacing="10">
                 <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Saved data" />
                 <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
                     <Grid.ColumnDefinitions>
@@ -37,7 +66,7 @@
             <StackPanel Spacing="10">
                 <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Privacy" />
                 <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap">
-                    my space sends no analytics or tracking. It talks to animee.space, cinemee.animee.space and mangee.animee.space for the catalogue, and loads artwork from the services that host it.
+                    my space sends no analytics or tracking. It talks to animee.space, cinemee.animee.space and mangee.animee.space for the catalogue, and loads artwork from the services that host it. When you sign in, your lists, progress and ratings sync with your account there; nothing else about you is sent.
                 </TextBlock>
             </StackPanel>
 

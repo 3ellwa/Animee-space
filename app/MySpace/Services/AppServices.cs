@@ -1,6 +1,8 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using MySpace.Core.Account;
 using MySpace.Core.Api;
+using MySpace.Core.Library;
 using MySpace.Core.Data;
 using MySpace.Core.Search;
 using MySpace.Core.Sites;
@@ -30,7 +32,26 @@ public static class AppServices
             .Select(site => new SiteApiClient(site, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<ResponseCache>()))
             .ToArray()));
         services.AddSingleton(sp => new GlobalSearch(sp.GetRequiredService<SiteClients>().All));
+        services.AddSingleton(sp => new LibraryStore(db, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new AccountClient(sp.GetRequiredService<HttpClient>()));
+        services.AddSingleton<ISessionTokenStore, CredentialTokenStore>();
+        services.AddSingleton(sp => new LibraryService(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
+        services.AddSingleton(sp => new AccountService(
+            sp.GetRequiredService<AccountClient>(), sp.GetRequiredService<ISessionTokenStore>(),
+            sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<TimeProvider>()));
         Provider = services.BuildServiceProvider();
+
+        // The saved session is checked in the background; the library works meanwhile.
+        var account = Get<AccountService>();
+        account.StateChanged += () =>
+        {
+            if (account.LastSyncError is { } error) Log.Warn($"sync: {error}");
+        };
+        _ = Task.Run(async () =>
+        {
+            try { await account.RestoreAsync(); }
+            catch (Exception error) { Log.Error("restoring the session failed", error); }
+        });
 
         // Old cached answers are removed in the background; start-up never waits for it.
         _ = Task.Run(async () =>

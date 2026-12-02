@@ -1,13 +1,18 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using MySpace.Core.Account;
 using MySpace.Core.Data;
+using MySpace.Dialogs;
 using MySpace.Services;
 
 namespace MySpace.Pages;
 
 public sealed partial class SettingsPage : Page
 {
+    private readonly AccountService _account = AppServices.Get<AccountService>();
+    private string? _notice;
+
     public SettingsPage()
     {
         InitializeComponent();
@@ -18,7 +23,87 @@ public sealed partial class SettingsPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _account.StateChanged += OnAccountChanged;
+        ShowAccount();
         await ShowCacheAsync();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        _account.StateChanged -= OnAccountChanged;
+    }
+
+    private void OnAccountChanged() => Ui.Post(ShowAccount);
+
+    private void ShowAccount()
+    {
+        var signedIn = _account.IsSignedIn;
+        AccountName.Text = signedIn ? _account.User!.Name : "Not signed in";
+        AccountInfo.Text = !signedIn
+            ? (_notice ?? _account.LastSyncError ?? "Your library is kept on this PC. Sign in to sync it with animee, cinemee and mangee on the web and your other devices.")
+            : _account.IsOffline ? "Offline: changes are saved here and sync when you're back online."
+            : _account.LastSyncError is { } error ? $"Last sync failed: {error}"
+            : _account.LastSynced is { } when ? $"Lists and progress synced {Ui.Ago(when)}. The session token is kept in Windows Credential Manager."
+            : "Syncing…";
+        var on = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        var off = signedIn ? Visibility.Collapsed : Visibility.Visible;
+        SyncButton.Visibility = SignOutButton.Visibility = on;
+        SignInButton.Visibility = CreateButton.Visibility = off;
+    }
+
+    private async void OnSignIn(object sender, RoutedEventArgs e)
+    {
+        _notice = null;
+        await SignInDialog.OpenAsync();
+    }
+
+    private async void OnCreateAccount(object sender, RoutedEventArgs e) => await SignInDialog.OpenAsync(createAccount: true);
+
+    private async void OnSyncNow(object sender, RoutedEventArgs e)
+    {
+        SyncButton.IsEnabled = false;
+        try { await _account.SyncAllAsync(); }
+        finally { SyncButton.IsEnabled = true; }
+    }
+
+    private async void OnSignOut(object sender, RoutedEventArgs e)
+    {
+        var mode = (sender as FrameworkElement)?.Tag as string;
+        var remove = mode == "remove";
+        var everywhere = mode == "everywhere";
+        if (remove || everywhere)
+        {
+            var confirm = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ElementTheme.Dark,
+                Title = remove ? "Remove your library from this PC?" : "Sign out on every device?",
+                Content = remove
+                    ? "Your lists and progress stay in your account and come back when you sign in again. Anything not yet synced is lost."
+                    : "Every browser and app signed in to this account will have to sign in again. Your library on this PC stays.",
+                PrimaryButtonText = remove ? "Sign out and remove" : "Sign out everywhere",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+        SignOutButton.IsEnabled = false;
+        try
+        {
+            var unsynced = await _account.SignOutAsync(everywhere, remove);
+            Log.Info(everywhere ? "signed out everywhere" : "signed out");
+            _notice = unsynced > 0 ? $"Signed out. {unsynced} change(s) couldn't be uploaded and stay on this PC; they sync next time you sign in." : null;
+            ShowAccount();
+        }
+        catch (Core.Api.ApiException error)
+        {
+            Log.Warn("sign out failed", error);
+            _notice = null;
+            ShowAccount();
+            AccountInfo.Text = $"Couldn't sign out everywhere: {error.Message}";
+        }
+        finally { SignOutButton.IsEnabled = true; }
     }
 
     private async Task ShowCacheAsync()

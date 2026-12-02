@@ -3,7 +3,9 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using MySpace.Core.Account;
 using MySpace.Core.Sites;
+using MySpace.Dialogs;
 using MySpace.Pages;
 using MySpace.Services;
 using Windows.System;
@@ -34,7 +36,48 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Shown as soon as the window exists; the first page loads after services are ready.</summary>
-    public void ShowStart() => NavView.SelectedItem = NavView.MenuItems[0];
+    public void ShowStart()
+    {
+        NavView.SelectedItem = NavView.MenuItems[0];
+        var account = AppServices.Get<AccountService>();
+        account.StateChanged += () => Ui.Post(ShowAccount);
+        account.SessionExpired += () => Ui.Post(() => Log.Info("session ended by the server"));
+        ShowAccount();
+        // Coming back to the window picks up changes made on other devices.
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState != WindowActivationState.Deactivated) _ = account.FreshenAsync(TimeSpan.FromMinutes(5));
+        };
+        // Closing uploads what is waiting (best effort, a couple of seconds at most).
+        AppWindow.Closing += async (sender, e) =>
+        {
+            if (!account.IsSignedIn || _flushedOnClose) return;
+            e.Cancel = true;
+            _flushedOnClose = true;
+            try { await account.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (TimeoutException) { Log.Warn("closing: sync did not finish in time; changes upload next start"); }
+            catch (Exception error) { Log.Warn("closing: sync failed", error); }
+            Close();
+        };
+    }
+
+    private bool _flushedOnClose;
+
+    private void ShowAccount()
+    {
+        var account = AppServices.Get<AccountService>();
+        AccountItem.Content = account.User?.Name ?? "Sign in";
+        ToolTipService.SetToolTip(AccountItem, account.IsSignedIn
+            ? (account.IsOffline ? "Signed in · offline" : "Signed in · account settings")
+            : "Sign in to sync your library");
+    }
+
+    private async void OnNavItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer?.Tag is not "account") return;
+        if (AppServices.Get<AccountService>().IsSignedIn) Navigation.GoSection(typeof(SettingsPage));
+        else await SignInDialog.OpenAsync();
+    }
 
     private void AddAccelerator(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
     {
@@ -61,6 +104,7 @@ public sealed partial class MainWindow : Window
         switch (item.Tag as string)
         {
             case "home": Navigation.GoSection(typeof(HomePage)); break;
+            case "library": Navigation.GoSection(typeof(LibraryPage)); break;
             case "animee": Navigation.GoSection(typeof(BrowsePage), Site.Animee); break;
             case "cinemee": Navigation.GoSection(typeof(BrowsePage), Site.Cinemee); break;
             case "mangee": Navigation.GoSection(typeof(BrowsePage), Site.Mangee); break;
@@ -75,6 +119,7 @@ public sealed partial class MainWindow : Window
         var tag = ContentFrame.Content switch
         {
             HomePage => "home",
+            LibraryPage => "library",
             BrowsePage page => page.Site.ToString().ToLowerInvariant(),
             SchedulePage => "schedule",
             _ => null,

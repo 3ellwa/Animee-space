@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="MySpace.Dialogs.SignInDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Sign in"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryClick"
+    PrimaryButtonText="Sign in"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="380" Spacing="14">
+        <TextBlock
+            x:Name="Intro"
+            Style="{StaticResource MutedTextStyle}"
+            Text="One account for animee, cinemee and mangee. Your lists and progress sync with the websites."
+            TextTrimming="None"
+            TextWrapping="Wrap" />
+        <TextBox
+            x:Name="UserNameBox"
+            AutomationProperties.Name="Username"
+            Header="Username"
+            IsSpellCheckEnabled="False"
+            MaxLength="20"
+            TextChanged="OnInputChanged" />
+        <PasswordBox
+            x:Name="PasswordBox"
+            AutomationProperties.Name="Password"
+            Header="Password"
+            MaxLength="128"
+            PasswordChanged="OnInputChanged" />
+        <PasswordBox
+            x:Name="ConfirmBox"
+            AutomationProperties.Name="Repeat password"
+            Header="Repeat password"
+            MaxLength="128"
+            PasswordChanged="OnInputChanged"
+            Visibility="Collapsed" />
+        <InfoBar
+            x:Name="ErrorBar"
+            IsClosable="False"
+            IsOpen="False"
+            Severity="Error" />
+        <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" />
+        <TextBlock
+            Style="{StaticResource MutedTextStyle}"
+            Text="Your password is sent only to animee.space over HTTPS and is never saved on this PC. The app keeps a sign-in token in Windows Credential Manager."
+            TextTrimming="None"
+            TextWrapping="Wrap" />
+        <HyperlinkButton
+            x:Name="ModeSwitch"
+            Padding="0"
+            Click="OnSwitchMode"
+            Content="New here? Create an account" />
+    </StackPanel>
+</ContentDialog>

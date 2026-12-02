@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -17,12 +18,35 @@ public sealed partial class HomePage : Page
 
     public HomeViewModel ViewModel { get; }
 
+    public ObservableCollection<LibraryItem> Continue { get; } = [];
+
     public Visibility HasSpotlight => ViewModel.Spotlight is null ? Visibility.Collapsed : Visibility.Visible;
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        await ViewModel.LoadAsync();
+        var library = AppServices.Get<LibraryService>();
+        library.Changed -= OnLibraryChanged;
+        library.Changed += OnLibraryChanged;
+        await Task.WhenAll(ViewModel.LoadAsync(), LoadContinueAsync());
+    }
+
+    private async void OnLibraryChanged() => await LoadContinueAsync();
+
+    private async Task LoadContinueAsync()
+    {
+        try
+        {
+            var items = await AppServices.Get<LibraryService>().GetContinueAsync();
+            Continue.Clear();
+            foreach (var item in items) Continue.Add(item);
+            ContinueSection.Visibility = Continue.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (Exception error)
+        {
+            // The rest of Home still works; the library problem is in the log.
+            Log.Error("continue row failed", error);
+        }
     }
 
     private void OnSpotlightClick(object sender, RoutedEventArgs e)
