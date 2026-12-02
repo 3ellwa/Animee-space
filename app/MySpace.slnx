@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MySpace.Core/MySpace.Core.csproj" />
+  <Project Path="MySpace.Tests/MySpace.Tests.csproj" />
+  <Project Path="MySpace/MySpace.csproj" />
+</Solution>

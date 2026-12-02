@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="MySpace.Pages.SearchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MySpace.Controls"
+    xmlns:models="using:MySpace.Core.Models"
+    xmlns:search="using:MySpace.Core.Search">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}" Spacing="32">
+            <StackPanel Spacing="4">
+                <TextBlock Style="{StaticResource MutedTextStyle}" Text="Results for" />
+                <TextBlock x:Name="QueryText" Style="{StaticResource PageTitleStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+            <controls:SkeletonRow x:Name="LoadingRow" />
+            <TextBlock x:Name="NothingFound" Style="{StaticResource MutedTextStyle}" Visibility="Collapsed" />
+            <ItemsRepeater x:Name="Groups">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="36" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="search:SiteSearchResult">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="{x:Bind Site.Label}" />
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource MutedTextStyle}" Text="{x:Bind Site.Name}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource MutedTextStyle}" Text="{x:Bind Error}" TextWrapping="Wrap" />
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                                <ItemsRepeater Margin="0,0,0,12" ItemsSource="{x:Bind Titles}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="16" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="models:Title">
+                                            <controls:PosterCard Item="{x:Bind}" />
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

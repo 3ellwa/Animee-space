@@ -1,0 +1,65 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using MySpace.Core.Api;
+using MySpace.Core.Data;
+using MySpace.Core.Search;
+using MySpace.Core.Sites;
+
+namespace MySpace.Services;
+
+/// <summary>Builds the app's services once at start-up. Everything long-lived is a singleton.</summary>
+public static class AppServices
+{
+    public static IServiceProvider Provider { get; private set; } = null!;
+
+    public static T Get<T>() where T : notnull => Provider.GetRequiredService<T>();
+
+    /// <summary>%LOCALAPPDATA%\MySpace: database, logs. Never the install folder (updates replace it).</summary>
+    public static string DataFolder { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySpace");
+
+    public static async Task InitializeAsync()
+    {
+        var db = await AppDatabase.OpenAsync(Path.Combine(DataFolder, "myspace.db"));
+        var services = new ServiceCollection();
+        services.AddSingleton(db);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(sp => new ResponseCache(db, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(_ => CreateHttpClient());
+        services.AddSingleton(sp => new SiteClients(SiteInfo.All
+            .Select(site => new SiteApiClient(site, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<ResponseCache>()))
+            .ToArray()));
+        services.AddSingleton(sp => new GlobalSearch(sp.GetRequiredService<SiteClients>().All));
+        Provider = services.BuildServiceProvider();
+
+        // Old cached answers are removed in the background; start-up never waits for it.
+        _ = Task.Run(async () =>
+        {
+            try { await Get<ResponseCache>().PruneAsync(); }
+            catch (Exception error) { Log.Warn("cache prune failed", error); }
+        });
+    }
+
+    private static HttpClient CreateHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            // The catalogue needs no cookies; account requests add the session explicitly.
+            UseCookies = false,
+        };
+        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"MySpace/{AppInfo.Version} (Windows)");
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        return http;
+    }
+}
+
+/// <summary>The three site clients, by site.</summary>
+public sealed class SiteClients(IReadOnlyList<SiteApiClient> all)
+{
+    public IReadOnlyList<SiteApiClient> All { get; } = all;
+    public SiteApiClient this[Site site] => All.First(c => c.Site.Site == site);
+}
