@@ -117,3 +117,40 @@ public class HlsPlaylistFixTests
         Assert.Equal("#EXTM3U\nhttps://st1.good.xyz/x/000.jpg\nhttps://st1.good.xyz/x/001.jpg\n", fixedText);
     }
 }
+
+public class EmbedTests
+{
+    [Fact]
+    public void Aniembed_progress_and_end_are_read()
+    {
+        var progress = EmbedEvents.Parse("""{"source":"aniembed","version":1,"name":"progress","data":{"currentTime":125.5,"duration":1420}}""")!;
+        Assert.Equal(EmbedEventKind.Progress, progress.Kind);
+        Assert.Equal(125.5, progress.Time);
+        Assert.Equal(1420, progress.Duration);
+        Assert.Equal(EmbedEventKind.Ended, EmbedEvents.Parse("""{"source":"aniembed","version":1,"name":"ended","data":{}}""")!.Kind);
+        // Any other word from it still means the episode loaded.
+        Assert.Equal(EmbedEventKind.Ready, EmbedEvents.Parse("""{"source":"aniembed","version":1,"name":"hello"}""")!.Kind);
+    }
+
+    [Fact]
+    public void Other_shapes_and_strings_are_read_and_unknown_ones_ignored()
+    {
+        Assert.Equal(EmbedEventKind.Pause, EmbedEvents.Parse("""{"channel":"animeembed","version":1,"event":"pause","data":{"time":"30"}}""")!.Kind);
+        var player = EmbedEvents.Parse("\"{\\\"type\\\":\\\"PLAYER_EVENT\\\",\\\"data\\\":{\\\"event\\\":\\\"timeupdate\\\",\\\"currentTime\\\":12}}\"")!;
+        Assert.Equal((EmbedEventKind.Progress, 12.0), (player.Kind, player.Time));
+        Assert.Null(EmbedEvents.Parse("""{"source":"aniembed","version":1,"type":"command","name":"seek"}"""));
+        Assert.Null(EmbedEvents.Parse("""{"hello":"world"}"""));
+        Assert.Null(EmbedEvents.Parse("not json"));
+    }
+
+    [Fact]
+    public void AniList_answers_and_missing_episodes_are_recognised()
+    {
+        Assert.Equal("176496", AniListIds.Parse("""{"data":{"Media":{"id":176496,"isAdult":false}}}"""));
+        Assert.Null(AniListIds.Parse("""{"data":{"Media":{"id":5,"isAdult":true}}}"""));
+        Assert.Null(AniListIds.Parse("""{"data":{"Media":null}}"""));
+        Assert.True(AniEmbedSource.MissingEpisode("<p>Couldn't load the player</p>"));
+        Assert.False(AniEmbedSource.MissingEpisode("<div id=player></div>"));
+        Assert.Equal("https://aniembed.se/e/176496/3?lang=dub&autoplay=1", AniEmbedSource.PageUrl("176496", 3, true).ToString());
+    }
+}

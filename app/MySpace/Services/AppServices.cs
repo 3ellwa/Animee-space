@@ -38,10 +38,15 @@ public static class AppServices
         services.AddSingleton<ISessionTokenStore, CredentialTokenStore>();
         // Native playback sources, tried in this order; video goes straight from them to this PC.
         services.AddSingleton<IMatchCache>(sp => new StoreMatchCache(sp.GetRequiredService<LibraryStore>()));
+        services.AddSingleton(sp => new AniListIds(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()));
         services.AddSingleton<IReadOnlyList<IEpisodeSource>>(sp => new IEpisodeSource[]
         {
             new KickAssAnimeSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
             new AnimeParadiseSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
+            // 3ellwa plays in its own web player (see PlayerPage.Embed), used when the native ones can't.
+            // The website's other web players aren't here: Rem showed scam ads over the episode (Dec 2,
+            // 2026) and the rest refuse to run sandboxed, so they can't be kept ad-free.
+            new AniEmbedSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<AniListIds>()),
         });
         services.AddSingleton(sp => new LibraryService(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         services.AddSingleton(sp => new AccountService(

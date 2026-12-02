@@ -155,6 +155,7 @@ public sealed partial class PlayerPage : Page
         if (_settingsSaveTimer.IsRunning) { _settingsSaveTimer.Stop(); await _settings.SaveAsync(); }
         await SaveProgressAsync();
         ClosePlayer();
+        EmbedView.Close(); // ends the web player's browser process
         _ = _account.FlushAsync();
     }
 
@@ -221,7 +222,7 @@ public sealed partial class PlayerPage : Page
             {
                 var stream = await source.GetStreamAsync(_match, _episode, _dub, cts.Token);
                 if (cts.IsCancellationRequested) return;
-                if (await OpenAsync(source, stream, cts.Token)) return;
+                if (stream.Embed is not null ? await OpenEmbedAsync(source, stream, cts.Token) : await OpenAsync(source, stream, cts.Token)) return;
                 problems.Add($"{source.Name}: the video wouldn't start.");
             }
             catch (PlaybackException error)
@@ -391,6 +392,7 @@ public sealed partial class PlayerPage : Page
     private void ClosePlayer()
     {
         _saveTimer.Stop();
+        CloseEmbed();
         Player.SetMediaPlayer(null);
         _player?.Dispose();
         _player = null;
@@ -407,7 +409,7 @@ public sealed partial class PlayerPage : Page
     private async void OnFailedWhilePlaying(IEpisodeSource source)
     {
         // The stream broke mid-episode: keep the place and move on to the next server.
-        _resumeAt = _player?.PlaybackSession.Position.TotalSeconds ?? 0;
+        _resumeAt = CurrentTime();
         _failedSources.Add(source.Id);
         ShowNote($"{source.Name} stopped playing; trying another server.", InfoBarSeverity.Warning);
         await PlayAsync();
@@ -595,7 +597,7 @@ public sealed partial class PlayerPage : Page
             {
                 any = true;
                 var detail = _failedSources.Contains(source.Id) ? "didn't play" : null;
-                ServerList.Children.Add(Row(source.Name, detail, _source == source && _dub == dub && _player is not null, () => ChooseServer(source, dub)));
+                ServerList.Children.Add(Row(source.Name, detail, _source == source && _dub == dub && IsOpen, () => ChooseServer(source, dub)));
             }
             if (!any) ServerList.Children.Add(PanelMessage("No server here has a dub."));
         }
@@ -603,7 +605,7 @@ public sealed partial class PlayerPage : Page
 
     private async void ChooseServer(IEpisodeSource source, bool dub)
     {
-        if (_match is null || (source == _source && dub == _dub && _player is not null)) return;
+        if (_match is null || (source == _source && dub == _dub && IsOpen)) return;
         var changedLanguage = dub != _dub;
         _dub = dub;
         if (changedLanguage) await RememberLanguageAsync();
@@ -617,7 +619,7 @@ public sealed partial class PlayerPage : Page
             return;
         }
         // Another language may be timed differently, so the dub starts at the beginning.
-        _resumeAt = changedLanguage && dub ? 0 : _player?.PlaybackSession.Position.TotalSeconds ?? 0;
+        _resumeAt = changedLanguage && dub ? 0 : CurrentTime();
         _failedSources.Remove(source.Id);
         _subtitlesChosen = false;
         CloseSettings();
@@ -680,10 +682,9 @@ public sealed partial class PlayerPage : Page
     private async Task SaveProgressAsync()
     {
         RememberBandwidth();
-        if (_title is null || _player is null) return;
-        var session = _player.PlaybackSession;
-        var time = (int)session.Position.TotalSeconds;
-        var duration = (int)session.NaturalDuration.TotalSeconds;
+        if (_title is null || !IsOpen) return;
+        var time = (int)CurrentTime();
+        var duration = (int)(_player?.PlaybackSession.NaturalDuration.TotalSeconds ?? _embedDuration);
         if (time <= 0) return;
         var ep = _episode;
         var moveToWatching = false;
@@ -1211,6 +1212,7 @@ public sealed partial class PlayerPage : Page
             case VirtualKey.N: GoTo(NextEpisode()); break;
             case VirtualKey.P: GoTo(PreviousEpisode()); break;
             case VirtualKey.S when SkipButton.Visibility == Visibility.Visible: OnSkip(this, new RoutedEventArgs()); break;
+            case VirtualKey.S when _embedActive: OnServerButton(this, new RoutedEventArgs()); break;
             case VirtualKey.C: ToggleSubtitles(); break;
             case VirtualKey.Home: SeekTo(0); break;
             case VirtualKey.End: SeekTo(1); break;
@@ -1251,6 +1253,7 @@ public sealed partial class PlayerPage : Page
         foreach (var element in new UIElement[] { TopBar, VolumePill, TimePill, Back10Button, Forward10Button, CaptionsButton, SettingsButton })
             element.Visibility = compact;
         if (compact == Visibility.Collapsed) CloseSettings();
+        if (_embedActive) ApplyEmbedFrame();
         ShowFeedback(mode switch { PlayerWindowMode.FullScreen => "", PlayerWindowMode.PictureInPicture => "", _ => "" },
             mode switch { PlayerWindowMode.FullScreen => "Full screen", PlayerWindowMode.PictureInPicture => "Picture in picture", _ => "Window" });
     }

@@ -16,7 +16,23 @@ public sealed record PlaybackStream(
     IReadOnlyDictionary<string, string> Headers,
     IReadOnlyList<SubtitleTrack> Subtitles,
     IReadOnlyList<SkipRange> Skips,
-    bool HasDubAudio);
+    bool HasDubAudio)
+{
+    /// <summary>
+    /// Set when the server only offers its own web player: <see cref="Manifest"/> is then that
+    /// player's page, shown in a locked-down web view instead of the native engine.
+    /// </summary>
+    public EmbedInfo? Embed { get; init; }
+}
+
+/// <summary>
+/// A server's own web player. <paramref name="Origin"/> is the only origin whose messages are read;
+/// <paramref name="Sandboxed"/> runs it without pop-ups or page redirects (only for players tested
+/// to still play that way, as on the website). <paramref name="SaysReady"/>: the player posts a message
+/// once the episode loads, so silence means it isn't there. <paramref name="StartParameter"/>: the query
+/// parameter that makes it start at a time in seconds, if it has one.
+/// </summary>
+public sealed record EmbedInfo(Uri Origin, bool Sandboxed, bool SaysReady, string? StartParameter);
 
 /// <summary>A source refused or could not find the episode; the message is shown as is.</summary>
 public sealed class PlaybackException(string message, Exception? inner = null) : Exception(message, inner);
