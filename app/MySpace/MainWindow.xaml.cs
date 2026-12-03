@@ -48,17 +48,87 @@ public sealed partial class MainWindow : Window
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) _ = account.FreshenAsync(TimeSpan.FromMinutes(5));
         };
-        // Closing uploads what is waiting (best effort, a couple of seconds at most).
+        // The tray icon: always there when the close button hides the window, or when Windows
+        // started the app in the background.
+        var settings = AppServices.Get<DesktopSettings>();
+        _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this),
+            Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), ShowFromTray, Quit);
+        if (settings.CloseToTray || _hidden) _tray.Show();
+        settings.Changed += () => Ui.Post(() =>
+        {
+            if (settings.CloseToTray || _hidden) _tray.Show();
+            else _tray.Hide();
+        });
+
+        // Close: hide to the tray if that's the setting, else quit. Quitting uploads what is
+        // waiting (best effort, a couple of seconds at most) and clears the Discord status.
         AppWindow.Closing += async (sender, e) =>
         {
-            if (!account.IsSignedIn || _flushedOnClose) return;
+            if (!_quitting && settings.CloseToTray)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            if (_flushedOnClose) return;
             e.Cancel = true;
             _flushedOnClose = true;
-            try { await account.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
-            catch (TimeoutException) { Log.Warn("closing: sync did not finish in time; changes upload next start"); }
-            catch (Exception error) { Log.Warn("closing: sync failed", error); }
+            if (account.IsSignedIn)
+            {
+                try { await account.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (TimeoutException) { Log.Warn("closing: sync did not finish in time; changes upload next start"); }
+                catch (Exception error) { Log.Warn("closing: sync failed", error); }
+            }
+            await ShutDownAsync();
             Close();
         };
+    }
+
+    private TrayIcon? _tray;
+    private bool _hidden = Program.StartedInBackground;
+    private bool _quitting;
+    private Site _browsing = Site.Animee;
+
+    /// <summary>Out of sight in the tray: what was playing stops (and is saved), Discord shows nothing.</summary>
+    private void HideToTray()
+    {
+        if (ContentFrame.Content is PlayerPage or ReaderPage) Navigation.GoSection(typeof(HomePage));
+        _hidden = true;
+        _tray?.Show();
+        AppWindow.Hide();
+        AppServices.Get<Presence>().Clear();
+        _ = AppServices.Get<AccountService>().FlushAsync();
+        Log.Info("window hidden to the tray");
+    }
+
+    /// <summary>Back from the tray (or forward from behind other windows).</summary>
+    public void ShowFromTray()
+    {
+        var wasHidden = _hidden;
+        _hidden = false;
+        AppWindow.Show();
+        Activate();
+        if (!AppServices.IsReady) return;
+        if (!AppServices.Get<DesktopSettings>().CloseToTray) _tray?.Hide();
+        if (wasHidden && ContentFrame.Content is not (PlayerPage or ReaderPage)) AppServices.Get<Presence>().Browsing(_browsing);
+    }
+
+    /// <summary>Quit from the tray menu: closes for real whatever the close-button setting.</summary>
+    private void Quit()
+    {
+        _quitting = true;
+        if (_hidden) AppWindow.Show(); // a hidden window can't run its close
+        Close();
+    }
+
+    private async Task ShutDownAsync()
+    {
+        _tray?.Dispose();
+        _tray = null;
+        if (!AppServices.IsReady) return;
+        AppServices.Get<EpisodeAlerts>().Dispose();
+        try { await AppServices.Get<Presence>().DisposeAsync(); }
+        catch (Exception error) { Log.Warn("closing: Discord status not cleared", error); }
     }
 
     private bool _flushedOnClose;
@@ -149,6 +219,11 @@ public sealed partial class MainWindow : Window
             SchedulePage => "schedule",
             _ => null,
         };
+        // Discord: "Browsing animee" on every page but the player and reader (they say what plays).
+        if (parameter is Site browsed) _browsing = browsed;
+        else if (parameter is TitleRef title) _browsing = title.Site;
+        if (ContentFrame.Content is not (PlayerPage or ReaderPage) && AppServices.IsReady && !_hidden)
+            AppServices.Get<Presence>().Browsing(_browsing);
         _syncingSelection = true;
         try
         {

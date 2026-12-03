@@ -121,6 +121,14 @@ public sealed class ApiError
     [JsonPropertyName("error")] public string? Error { get; set; }
 }
 
+/// <summary>api/anime/{id}/available?ep=N: whether that episode plays yet.</summary>
+public sealed class Availability
+{
+    [JsonPropertyName("episode")] public int Episode { get; set; }
+    [JsonPropertyName("sub")] public bool Sub { get; set; }
+    [JsonPropertyName("dub")] public bool Dub { get; set; }
+}
+
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true, NumberHandling = JsonNumberHandling.AllowReadingFromString)]
 [JsonSerializable(typeof(Title))]
 [JsonSerializable(typeof(TitleList))]
@@ -130,4 +138,5 @@ public sealed class ApiError
 [JsonSerializable(typeof(Extras))]
 [JsonSerializable(typeof(ChapterPages))]
 [JsonSerializable(typeof(ApiError))]
+[JsonSerializable(typeof(Availability))]
 public sealed partial class ApiJson : JsonSerializerContext;

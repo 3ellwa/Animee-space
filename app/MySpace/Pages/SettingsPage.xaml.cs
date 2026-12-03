@@ -11,7 +11,9 @@ namespace MySpace.Pages;
 public sealed partial class SettingsPage : Page
 {
     private readonly AccountService _account = AppServices.Get<AccountService>();
+    private readonly DesktopSettings _desktop = AppServices.Get<DesktopSettings>();
     private string? _notice;
+    private bool _showing; // switches set from saved values don't count as changes
 
     public SettingsPage()
     {
@@ -25,7 +27,49 @@ public sealed partial class SettingsPage : Page
         base.OnNavigatedTo(e);
         _account.StateChanged += OnAccountChanged;
         ShowAccount();
+        ShowDesktop();
         await ShowCacheAsync();
+    }
+
+    private void ShowDesktop()
+    {
+        _showing = true;
+        DiscordSwitch.IsOn = _desktop.Discord;
+        AlertsSwitch.IsOn = _desktop.NewEpisodeAlerts;
+        TraySwitch.IsOn = _desktop.CloseToTray;
+        StartupSwitch.IsOn = StartWithWindows.IsOn;
+        _showing = false;
+    }
+
+    private async void OnDiscordToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_showing) await _desktop.SetDiscordAsync(DiscordSwitch.IsOn);
+    }
+
+    private async void OnAlertsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_showing) return;
+        await _desktop.SetNewEpisodeAlertsAsync(AlertsSwitch.IsOn);
+        if (AlertsSwitch.IsOn) _ = AppServices.Get<EpisodeAlerts>().CheckAsync();
+    }
+
+    private async void OnTrayToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_showing) await _desktop.SetCloseToTrayAsync(TraySwitch.IsOn);
+    }
+
+    private void OnStartupToggled(object sender, RoutedEventArgs e)
+    {
+        if (_showing) return;
+        try { StartWithWindows.Set(StartupSwitch.IsOn); }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Warn("start with Windows: couldn't change the start-up entry", error);
+        }
+        // Show what Windows has now, whether or not the change went through.
+        _showing = true;
+        StartupSwitch.IsOn = StartWithWindows.IsOn;
+        _showing = false;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)

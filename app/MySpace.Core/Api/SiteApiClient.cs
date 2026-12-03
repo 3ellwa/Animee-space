@@ -72,6 +72,15 @@ public sealed class SiteApiClient
         return result;
     }
 
+    /// <summary>Whether episode <paramref name="episode"/> plays yet (sub / dub). Never from the saved copies.</summary>
+    public async Task<Availability> GetAvailabilityAsync(string id, int episode, CancellationToken ct = default)
+    {
+        var body = await FetchAsync($"api/anime/{ValidId(id)}/available?ep={episode}", ct).ConfigureAwait(false);
+        return TryParse(body, ApiJson.Default.Availability, out var value)
+            ? value
+            : throw new ApiException($"{Site.Name} sent an answer the app couldn't read.");
+    }
+
     public Task<ApiResult<EpisodeList>> GetEpisodesAsync(string id, CancellationToken ct = default)
         => GetAsync($"api/anime/{ValidId(id)}/episodes", Site.IsReading ? ChaptersTtl : EpisodesTtl, ApiJson.Default.EpisodeList, ct);
 

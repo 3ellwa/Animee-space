@@ -15,6 +15,9 @@ public static class AppServices
 {
     public static IServiceProvider Provider { get; private set; } = null!;
 
+    /// <summary>True once InitializeAsync has built the services (pages can show before that).</summary>
+    public static bool IsReady => Provider is not null;
+
     public static T Get<T>() where T : notnull => Provider.GetRequiredService<T>();
 
     /// <summary>%LOCALAPPDATA%\MySpace: database, logs. Never the install folder (updates replace it).</summary>
@@ -56,7 +59,11 @@ public static class AppServices
             sp.GetRequiredService<AccountClient>(), sp.GetRequiredService<ISessionTokenStore>(),
             sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new PlayerSettings(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<AccountService>()));
+        services.AddSingleton(sp => new DesktopSettings(sp.GetRequiredService<LibraryStore>()));
+        services.AddSingleton(sp => new Presence(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new EpisodeAlerts(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         Provider = services.BuildServiceProvider();
+        await Get<DesktopSettings>().LoadAsync();
 
         // The saved session is checked in the background; the library works meanwhile.
         var account = Get<AccountService>();

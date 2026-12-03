@@ -38,6 +38,54 @@
             </StackPanel>
 
             <StackPanel Spacing="10">
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="On this PC" />
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Show what I watch on Discord" />
+                        <TextBlock Style="{StaticResource MutedTextStyle}" Text="The title, episode and time on your Discord profile, through the Discord app on this PC." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="DiscordSwitch" Grid.Column="1" AutomationProperties.Name="Show what I watch on Discord" OffContent="" OnContent="" Toggled="OnDiscordToggled" />
+                </Grid>
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="New episode notifications" />
+                        <TextBlock Style="{StaticResource MutedTextStyle}" Text="For titles you follow or have on Watching that are still coming out. Checked every 30 minutes while my space is open or in the tray." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="AlertsSwitch" Grid.Column="1" AutomationProperties.Name="New episode notifications" OffContent="" OnContent="" Toggled="OnAlertsToggled" />
+                </Grid>
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Keep running in the tray when closed" />
+                        <TextBlock Style="{StaticResource MutedTextStyle}" Text="The close button hides my space next to the clock, so notifications keep coming. Quit from the tray icon's menu." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="TraySwitch" Grid.Column="1" AutomationProperties.Name="Keep running in the tray when closed" OffContent="" OnContent="" Toggled="OnTrayToggled" />
+                </Grid>
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Start with Windows" />
+                        <TextBlock Style="{StaticResource MutedTextStyle}" Text="Starts quietly in the tray when you sign in to Windows." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="StartupSwitch" Grid.Column="1" AutomationProperties.Name="Start with Windows" OffContent="" OnContent="" Toggled="OnStartupToggled" />
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Spacing="10">
                 <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Saved data" />
                 <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
                     <Grid.ColumnDefinitions>

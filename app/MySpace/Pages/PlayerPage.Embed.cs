@@ -25,6 +25,7 @@ public sealed partial class PlayerPage
     private bool _embedEnded;
     private double _embedTime;
     private double _embedDuration;
+    private bool? _embedPaused; // null until the web player says
     private TaskCompletionSource<bool>? _embedStarted;
     private bool _embedFullScreen;
 
@@ -108,6 +109,7 @@ public sealed partial class PlayerPage
         _embedEnded = false;
         _embedTime = _resumeAt;
         _embedDuration = 0;
+        _embedPaused = null;
         _source = source;
         _stream = stream;
         ShowEmbedLayout(true);
@@ -138,6 +140,7 @@ public sealed partial class PlayerPage
         HideStatus();
         BuildServerList();
         _saveTimer.Start();
+        _presenceTimer.Start();
         Log.Info($"player: playing {source.Id} ep {_episode} {(_dub ? "dub" : "sub")} (web player)");
         return true;
     }
@@ -171,6 +174,10 @@ public sealed partial class PlayerPage
             _startedCounted = true;
             _ = MarkStartedAsync();
         }
+        var wasPaused = _embedPaused;
+        if (message.Kind is EmbedEventKind.Play or EmbedEventKind.Progress) _embedPaused = false;
+        else if (message.Kind is EmbedEventKind.Pause or EmbedEventKind.Ended) _embedPaused = true;
+        if (_embedPaused != wasPaused || message.Kind == EmbedEventKind.Seeked) PublishNow();
         if (message.Kind is EmbedEventKind.Pause or EmbedEventKind.Seeked) _ = SaveProgressAsync();
         if (message.Kind == EmbedEventKind.Ended && !_embedEnded)
         {

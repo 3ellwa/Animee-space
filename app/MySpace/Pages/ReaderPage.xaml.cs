@@ -8,6 +8,8 @@ using MySpace.Core.Account;
 using MySpace.Core.Api;
 using MySpace.Core.Library;
 using MySpace.Core.Models;
+using MySpace.Core.Presence;
+using MySpace.Core.Sites;
 using MySpace.Services;
 using VirtualKey = Windows.System.VirtualKey;
 
@@ -25,6 +27,7 @@ public sealed partial class ReaderPage : Page
     private readonly LibraryStore _store = AppServices.Get<LibraryStore>();
     private readonly AccountService _account = AppServices.Get<AccountService>();
     private readonly DispatcherQueueTimer _saveTimer;
+    private readonly Presence _presence = AppServices.Get<Presence>();
 
     private PlayRequest _request = null!;
     private SiteApiClient _site = null!;
@@ -66,6 +69,7 @@ public sealed partial class ReaderPage : Page
         _loading?.Cancel();
         if (_saveTimer.IsRunning) { _saveTimer.Stop(); await SaveAsync(); }
         _ = _account.FlushAsync();
+        _presence.Browsing(Site.Mangee);
     }
 
     private async Task StartAsync()
@@ -240,7 +244,31 @@ public sealed partial class ReaderPage : Page
         }
     }
 
-    private void UpdatePageText() => PageText.Text = _pages.Count > 0 ? $"{_page + 1} / {_pages.Count}" : "";
+    private void UpdatePageText()
+    {
+        PageText.Text = _pages.Count > 0 ? $"{_page + 1} / {_pages.Count}" : "";
+        PublishNow();
+    }
+
+    /// <summary>Discord status: "Reading · Ch. 12 · page 4 of 20" (pages counted from 1, as on the website).</summary>
+    private void PublishNow()
+    {
+        if (_title is null || _current is null) return;
+        var host = SiteInfo.Of(_request.Site).Host;
+        _presence.Show(new NowPlaying(
+            _request.Site,
+            Reading: true,
+            Title: _title.Name ?? _title.DisplayName,
+            Episode: _current.Label ?? $"Chapter {_current.Number}",
+            EpisodeTitle: _current.Name is { Length: > 0 } n && !n.StartsWith("Chapter ", StringComparison.Ordinal) ? n : "",
+            Season: null,
+            Number: _current.Number,
+            Time: _pages.Count > 0 ? _page + 1 : null,
+            Duration: _pages.Count > 0 ? _pages.Count : null,
+            Paused: null,
+            Cover: Uri.TryCreate(host, _title.Cover, out var cover) ? cover.ToString() : null,
+            Url: DiscordActivity.TitleUrl(_request.Site, _request.Id, _title.Name)));
+    }
 
     private void UpdateButtons()
     {

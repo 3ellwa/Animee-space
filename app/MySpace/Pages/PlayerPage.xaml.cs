@@ -13,6 +13,7 @@ using MySpace.Core.Api;
 using MySpace.Core.Library;
 using MySpace.Core.Models;
 using MySpace.Core.Playback;
+using MySpace.Core.Presence;
 using MySpace.Core.Sites;
 using MySpace.Services;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -46,6 +47,9 @@ public sealed partial class PlayerPage : Page
     private readonly PlayerSettings _settings = AppServices.Get<PlayerSettings>();
     private IReadOnlyList<IEpisodeSource> _sources = [];
     private Dictionary<int, string> _episodeLabels = [];
+    private Dictionary<int, Episode> _episodeInfo = [];
+    private readonly Presence _presence = AppServices.Get<Presence>();
+    private readonly DispatcherQueueTimer _presenceTimer;
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly DispatcherQueueTimer _saveTimer;
     private readonly DispatcherQueueTimer _hideTimer;
@@ -102,6 +106,8 @@ public sealed partial class PlayerPage : Page
     {
         InitializeComponent();
         _saveTimer = Timer(SaveEvery, repeat: true, async () => await SaveProgressAsync());
+        // Discord status, refreshed like the website's "now playing" (only changes are sent).
+        _presenceTimer = Timer(TimeSpan.FromSeconds(5), repeat: true, PublishNow);
         _hideTimer = Timer(HideAfter, repeat: false, HideChrome);
         _upNextTimer = Timer(TimeSpan.FromSeconds(1), repeat: true, TickUpNext);
         _noteTimer = Timer(TimeSpan.FromSeconds(4), repeat: false, () => Note.IsOpen = false);
@@ -151,11 +157,12 @@ public sealed partial class PlayerPage : Page
     {
         base.OnNavigatingFrom(e);
         _loading?.Cancel();
-        foreach (var timer in new[] { _saveTimer, _hideTimer, _upNextTimer, _noteTimer, _feedbackTimer, _seekBubbleTimer, _holdTimer })
+        foreach (var timer in new[] { _saveTimer, _presenceTimer, _hideTimer, _upNextTimer, _noteTimer, _feedbackTimer, _seekBubbleTimer, _holdTimer })
             timer.Stop();
         SetWindowMode(PlayerWindowMode.Normal);
         SetCursorHidden(false);
         if (_settingsSaveTimer.IsRunning) { _settingsSaveTimer.Stop(); await _settings.SaveAsync(); }
+        _presence.Browsing(_request.Site);
         await SaveProgressAsync();
         ClosePlayer();
         EmbedView.Close(); // ends the web player's browser process
@@ -180,6 +187,7 @@ public sealed partial class PlayerPage : Page
                 // TV on cinemee: "S2 · E1" for an episode numbered straight through the seasons.
                 _episodeLabels = list.Episodes.Where(ep => ep.Season is not null && ep.Label is not null)
                     .GroupBy(ep => ep.Number).ToDictionary(g => g.Key, g => g.First().Label!);
+                _episodeInfo = list.Episodes.Where(ep => ep.Number > 0).GroupBy(ep => ep.Number).ToDictionary(g => g.Key, g => g.First());
             }
             catch (ApiException error) { Log.Warn("player: episode list unavailable", error); }
 
@@ -351,6 +359,7 @@ public sealed partial class PlayerPage : Page
         _segmentsFor = -1;
         DrawSeekBar();
         _saveTimer.Start();
+        _presenceTimer.Start();
         ShowChrome();
         Log.Info($"player: playing {source.Id} ep {_episode} {(_dub ? "dub" : "sub")}");
         return true;
@@ -399,6 +408,7 @@ public sealed partial class PlayerPage : Page
     private void ClosePlayer()
     {
         _saveTimer.Stop();
+        _presenceTimer.Stop();
         CloseEmbed();
         Player.SetMediaPlayer(null);
         _player?.Dispose();
@@ -639,6 +649,7 @@ public sealed partial class PlayerPage : Page
     private void OnStateChanged(MediaPlaybackState state)
     {
         UpdatePlayIcons();
+        PublishNow();
         Buffering.Visibility = state is MediaPlaybackState.Buffering or MediaPlaybackState.Opening && StatusPanel.Visibility == Visibility.Collapsed
             ? Visibility.Visible : Visibility.Collapsed;
         if (state == MediaPlaybackState.Playing)
@@ -945,6 +956,34 @@ public sealed partial class PlayerPage : Page
         _failedSources.Clear();
         _subtitlesChosen = false;
         await PlayAsync();
+    }
+
+    /// <summary>Tells the Discord status what's on screen (see Presence; unchanged states aren't re-sent).</summary>
+    private void PublishNow()
+    {
+        if (_title is null || !IsOpen) return;
+        var total = _episodes.Count > 0 ? _episodes[^1] : _title.Episodes;
+        var movie = _request.Site == Site.Cinemee && total == 1;
+        _episodeInfo.TryGetValue(_episode, out var info);
+        var name = info?.Name is { Length: > 0 } n && !System.Text.RegularExpressions.Regex.IsMatch(n, @"^Episode \d+$") ? n : "";
+        var duration = _player is not null ? Duration() : _embedDuration;
+        bool? paused = _player is not null
+            ? _player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing
+            : _embedPaused;
+        var host = SiteInfo.Of(_request.Site).Host;
+        _presence.Show(new NowPlaying(
+            _request.Site,
+            Reading: false,
+            Title: _title.Name ?? "",
+            Episode: movie ? "" : info?.Label ?? $"Episode {_episode}",
+            EpisodeTitle: name,
+            Season: info?.Season,
+            Number: info is { Season: not null, EpisodeInSeason: { } inSeason } ? inSeason : _episode,
+            Time: _player is not null || _embedTime > 0 ? CurrentTime() : null,
+            Duration: duration > 0 ? duration : null,
+            Paused: paused,
+            Cover: Uri.TryCreate(host, _title.Cover, out var cover) ? cover.ToString() : null,
+            Url: DiscordActivity.TitleUrl(_request.Site, _request.Id, _title.Name)));
     }
 
     private void UpdateEpisodeText()
