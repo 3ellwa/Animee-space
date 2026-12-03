@@ -60,7 +60,11 @@ public sealed class Updates : IDisposable
         try
         {
             var update = await _manager.CheckForUpdatesAsync();
-            if (update is null) return $"You have the latest version ({AppInfo.Version}).";
+            if (update is null)
+            {
+                Log.Info($"updates: {AppInfo.Version} is the latest");
+                return $"You have the latest version ({AppInfo.Version}).";
+            }
             Log.Info($"updates: downloading {update.TargetFullRelease.Version}");
             await _manager.DownloadUpdatesAsync(update);
             _ready = update;
@@ -105,6 +109,32 @@ public sealed class Updates : IDisposable
         catch (Exception error) { Log.Warn("uninstall: couldn't remove the start-up entry", error); }
         try { AppNotificationManager.Default.UnregisterAll(); }
         catch (Exception error) { Log.Warn("uninstall: couldn't remove the notification registration", error); }
+        CloseRunningCopies();
+    }
+
+    /// <summary>
+    /// The uninstaller doesn't close the app, and a running copy (often hidden in the tray) keeps
+    /// its files locked so the folder stays behind. This hook runs in a process of its own, so
+    /// every other copy started from this install is ended here.
+    /// </summary>
+    private static void CloseRunningCopies()
+    {
+        var self = Environment.ProcessId;
+        var path = Environment.ProcessPath;
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("MySpace"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == self || !string.Equals(process.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    process.WaitForExit(5000);
+                    Log.Info($"uninstall: closed the running app ({process.Id})");
+                }
+                catch (Exception error) { Log.Warn("uninstall: couldn't close the running app", error); }
+            }
+        }
     }
 
     public void Dispose() => _timer?.Dispose();

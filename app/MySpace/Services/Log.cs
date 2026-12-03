@@ -16,6 +16,8 @@ public static class Log
     private static void Write(string level, string message, Exception? error)
     {
         var line = $"{DateTimeOffset.Now:O} {level} {message}{(error is null ? "" : $": {error.GetType().Name}: {error.Message}")}";
+        // Errors are bugs: keep where they happened (the stack, and any inner exception).
+        if (level == "ERROR" && error is not null) line += Environment.NewLine + "    " + error.ToString().Replace("\n", "\n    ");
         System.Diagnostics.Debug.WriteLine(line);
         try
         {
