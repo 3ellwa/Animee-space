@@ -250,6 +250,12 @@ public sealed partial class PlayerPage : Page
         if (cts.IsCancellationRequested) return;
         var hint = _dub ? " Try Sub, or another episode." : "";
         ShowStatus($"Episode {_episode} couldn't be played.{hint}\n\n{string.Join("\n", problems)}", busy: false, retry: true);
+        // Another server may have it: keep the server button in sight, not only behind the gear.
+        if (_sources.Count > 1)
+        {
+            ServerPill.Visibility = Visibility.Visible;
+            ServerName.Text = "Servers";
+        }
     }
 
     private async Task<bool> OpenAsync(IEpisodeSource source, PlaybackStream stream, CancellationToken ct)
