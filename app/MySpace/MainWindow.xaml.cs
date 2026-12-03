@@ -121,11 +121,22 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
+    /// <summary>"Restart now" for a downloaded update: quits for real (sync, Discord) and starts the new version.</summary>
+    public void RestartForUpdate()
+    {
+        if (!AppServices.IsReady) return;
+        try { AppServices.Get<Updates>().ApplyAndRestart(); }
+        catch (Exception error) { Log.Warn("updates: couldn't start the install", error); return; }
+        Quit();
+    }
+
     private async Task ShutDownAsync()
     {
         _tray?.Dispose();
         _tray = null;
         if (!AppServices.IsReady) return;
+        AppServices.Get<Updates>().ApplyOnExit();
+        AppServices.Get<Updates>().Dispose();
         AppServices.Get<EpisodeAlerts>().Dispose();
         try { await AppServices.Get<Presence>().DisposeAsync(); }
         catch (Exception error) { Log.Warn("closing: Discord status not cleared", error); }

@@ -120,7 +120,20 @@
 
             <StackPanel Spacing="10">
                 <TextBlock Style="{StaticResource SectionTitleStyle}" Text="About" />
-                <TextBlock x:Name="VersionInfo" />
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="VersionInfo" />
+                        <TextBlock x:Name="UpdateInfo" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="RestartButton" Click="OnRestartForUpdate" Content="Restart now" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
+                        <Button x:Name="CheckUpdatesButton" Click="OnCheckUpdates" Content="Check for updates" />
+                    </StackPanel>
+                </Grid>
                 <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap">
                     Anime data from animee. Movie and TV data from TMDB; this product uses the TMDB API but is not endorsed or certified by TMDB. Manga data and chapters from MangaDex and the scanlation groups credited on each chapter.
                 </TextBlock>

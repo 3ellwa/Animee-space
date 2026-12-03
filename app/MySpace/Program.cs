@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using MySpace.Services;
+using Velopack;
 
 namespace MySpace;
 
@@ -24,6 +25,12 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Installer and updater hooks first: on install, update or uninstall Velopack runs the app
+        // briefly with special arguments and this returns only for a normal start.
+        VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => Updates.CleanUpBeforeUninstall())
+            .Run();
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
         StartedInBackground = args.Contains(StartWithWindows.BackgroundArgument);
 

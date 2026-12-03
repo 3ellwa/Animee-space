@@ -92,7 +92,8 @@ public sealed partial class KickAssAnimeSource(HttpClient http, IMatchCache cach
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Api, "search"))
             {
-                Content = JsonContent.Create(new JsonObject { ["query"] = query }),
+                // A plain string body: JsonContent.Create needs reflection the trimmed build removes.
+                Content = new StringContent(new JsonObject { ["query"] = query }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
             };
             var results = await SendJsonAsync(request, ct).ConfigureAwait(false) as JsonArray ?? [];
             foreach (var r in results.OfType<JsonObject>())

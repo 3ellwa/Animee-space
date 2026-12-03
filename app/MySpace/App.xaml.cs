@@ -42,6 +42,9 @@ public partial class App : Application
         _ = Task.Run(Log.PruneOldFiles);
         StartWithWindows.RepairPath();
         AppServices.Get<EpisodeAlerts>().Start();
+        var updates = AppServices.Get<Updates>();
+        updates.Ready += version => EpisodeAlerts.ShowUpdateReady(version);
+        updates.Start();
         if (fromNotification && activation.Data is AppNotificationActivatedEventArgs clicked)
             EpisodeAlerts.Open(clicked.Arguments);
     }

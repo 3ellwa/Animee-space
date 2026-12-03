@@ -28,8 +28,29 @@ public sealed partial class SettingsPage : Page
         _account.StateChanged += OnAccountChanged;
         ShowAccount();
         ShowDesktop();
+        ShowUpdates(null);
         await ShowCacheAsync();
     }
+
+    private void ShowUpdates(string? message)
+    {
+        var updates = AppServices.Get<Updates>();
+        UpdateInfo.Text = message ?? (updates.ReadyVersion is { } ready
+            ? $"my space {ready} is ready. Restart to use it, or it installs next time you quit."
+            : updates.IsInstalled ? "Updates download by themselves and install when you quit." : "Running from a build folder: updates work in the installed app.");
+        RestartButton.Visibility = updates.ReadyVersion is null ? Visibility.Collapsed : Visibility.Visible;
+        CheckUpdatesButton.IsEnabled = updates.IsInstalled;
+    }
+
+    private async void OnCheckUpdates(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateInfo.Text = "Checking…";
+        var message = await AppServices.Get<Updates>().CheckAsync(byHand: true);
+        ShowUpdates(message);
+    }
+
+    private void OnRestartForUpdate(object sender, RoutedEventArgs e) => App.MainWindow?.RestartForUpdate();
 
     private void ShowDesktop()
     {

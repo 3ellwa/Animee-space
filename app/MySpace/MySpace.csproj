@@ -6,6 +6,8 @@
     <RootNamespace>MySpace</RootNamespace>
     <!-- The name Windows shows for the exe (notifications, Task Manager, start-up apps). -->
     <AssemblyTitle>my space</AssemblyTitle>
+    <!-- The one version number: the app shows it and pack.ps1 gives it to the installer. -->
+    <Version>2.0.0</Version>
     <Product>my space</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('Assets\AppIcon.ico')">Assets\AppIcon.ico</ApplicationIcon>
@@ -42,6 +44,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
 
@@ -54,7 +57,8 @@
   <PropertyGroup>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
+    <!-- Not trimmed: the trimmed build crashed in Microsoft.UI.Xaml at start (XAML reaches types
+         by reflection the trimmer can't see). Costs download size, not speed. -->
+    <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
 </Project>

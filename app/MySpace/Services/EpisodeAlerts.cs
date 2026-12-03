@@ -47,6 +47,8 @@ public sealed class EpisodeAlerts : IDisposable
         if (arguments.TryGetValue("site", out var siteText) && Enum.TryParse<Site>(siteText, out var site)
             && arguments.TryGetValue("id", out var id) && arguments.TryGetValue("ep", out var epText) && int.TryParse(epText, out var ep))
             Navigation.ToEpisode(site, id, ep);
+        else if (arguments.ContainsKey("update"))
+            App.MainWindow?.RestartForUpdate();
         else if (arguments.ContainsKey("library"))
             Navigation.GoSection(typeof(Pages.LibraryPage));
     }
@@ -143,6 +145,16 @@ public sealed class EpisodeAlerts : IDisposable
             .AddText($"{found.Count} new episodes and chapters")
             .AddText(names + (found.Count > 4 ? " and more" : ""));
         Show(builder);
+    }
+
+    /// <summary>"my space 2.0.1 is ready": click to restart into it (it also installs on quit).</summary>
+    public static void ShowUpdateReady(string version)
+    {
+        if (!Program.NotificationsRegistered) return;
+        Show(new AppNotificationBuilder()
+            .AddArgument("update", version)
+            .AddText($"{AppInfo.Name} {version} is ready")
+            .AddText("Click to restart into it now, or it installs next time you quit."));
     }
 
     private static void Show(AppNotificationBuilder builder)

@@ -61,6 +61,7 @@ public static class AppServices
         services.AddSingleton(sp => new PlayerSettings(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<AccountService>()));
         services.AddSingleton(sp => new DesktopSettings(sp.GetRequiredService<LibraryStore>()));
         services.AddSingleton(sp => new Presence(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(_ => new Updates());
         services.AddSingleton(sp => new EpisodeAlerts(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         Provider = services.BuildServiceProvider();
         await Get<DesktopSettings>().LoadAsync();

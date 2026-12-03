@@ -52,3 +52,6 @@ _ReSharper*/
 # Generated files
 Generated\ Files/
 *_wpftmp.csproj
+
+# Installer output (pack.ps1)
+releases/
