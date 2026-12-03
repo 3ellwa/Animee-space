@@ -1,0 +1,360 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Navigation;
+using MySpace.Core.Account;
+using MySpace.Core.Api;
+using MySpace.Core.Library;
+using MySpace.Core.Models;
+using MySpace.Services;
+using VirtualKey = Windows.System.VirtualKey;
+
+namespace MySpace.Pages;
+
+/// <summary>
+/// mangee's reader, following the website's: one long column you scroll (the default) or one page
+/// at a time, smaller "data saver" images or full quality. Your place is saved as the chapter and
+/// the page, so Continue opens right there; a chapter counts as read once you reach its last page.
+/// Page addresses expire after about 15 minutes; a page that fails to load gets fresh ones once.
+/// </summary>
+public sealed partial class ReaderPage : Page
+{
+    private readonly LibraryService _library = AppServices.Get<LibraryService>();
+    private readonly LibraryStore _store = AppServices.Get<LibraryStore>();
+    private readonly AccountService _account = AppServices.Get<AccountService>();
+    private readonly DispatcherQueueTimer _saveTimer;
+
+    private PlayRequest _request = null!;
+    private SiteApiClient _site = null!;
+    private Title? _title;
+    private List<Episode> _chapters = [];
+    private Episode? _current;
+    private List<string> _pages = [];
+    private int _page;
+    private bool _scrollMode = true;
+    private bool _fullQuality;
+    private bool _retried;
+    private CancellationTokenSource? _loading;
+
+    public ReaderPage()
+    {
+        InitializeComponent();
+        _saveTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _saveTimer.Interval = TimeSpan.FromSeconds(1);
+        _saveTimer.IsRepeating = false;
+        _saveTimer.Tick += async (_, _) => await SaveAsync();
+        KeyDown += OnKey;
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter is not PlayRequest request) return;
+        _request = request;
+        _site = AppServices.Get<SiteClients>()[request.Site];
+        _scrollMode = await _store.GetValueAsync("reader.mode") != "pages";
+        _fullQuality = await _store.GetValueAsync("reader.quality") == "data";
+        UpdateButtons();
+        await StartAsync();
+    }
+
+    protected override async void OnNavigatingFrom(NavigatingCancelEventArgs e)
+    {
+        base.OnNavigatingFrom(e);
+        _loading?.Cancel();
+        if (_saveTimer.IsRunning) { _saveTimer.Stop(); await SaveAsync(); }
+        _ = _account.FlushAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        ShowStatus("Opening…", busy: true);
+        try
+        {
+            _title = (await _site.GetTitleAsync(_request.Id)).Value;
+            TitleText.Text = _title.DisplayName;
+            _chapters = (await _site.GetEpisodesAsync(_request.Id)).Value.Episodes.Where(c => c.Number > 0).OrderBy(c => c.Number).ToList();
+        }
+        catch (ApiException error)
+        {
+            Log.Warn("reader: title unavailable", error);
+            ShowStatus(error.Message, busy: false, retry: true);
+            return;
+        }
+        if (_chapters.Count == 0)
+        {
+            ShowStatus("No chapters to read here. This series has no English chapters on MangaDex, usually because it's officially licensed.", busy: false);
+            return;
+        }
+        var entry = await _library.GetAsync(_request.Site, _request.Id);
+        var chapter = _chapters.FirstOrDefault(c => c.Number == _request.Episode) ?? _chapters[0];
+        var startPage = entry is { Episode: var ep, Time: > 0 } && ep == chapter.Number ? entry.Time : 0;
+        await OpenChapterAsync(chapter, startPage);
+    }
+
+    // ---------- chapters ----------
+
+    private async Task OpenChapterAsync(Episode chapter, int startPage = 0, bool atEnd = false)
+    {
+        _loading?.Cancel();
+        var cts = _loading = new CancellationTokenSource();
+        if (_saveTimer.IsRunning) { _saveTimer.Stop(); await SaveAsync(); }
+        _current = chapter;
+        _retried = false;
+        ChapterText.Text = Credit(chapter);
+        UpdateButtons();
+        ShowStatus($"Loading {chapter.ShortLabel}…", busy: true);
+        Scroller.Visibility = PagesView.Visibility = Visibility.Collapsed;
+        try
+        {
+            _pages = await LoadPagesAsync(fresh: false, cts.Token);
+        }
+        catch (Exception error) when (error is ApiException or OperationCanceledException)
+        {
+            if (cts.IsCancellationRequested) return;
+            Log.Warn($"reader: chapter {chapter.Number} didn't load", error);
+            ShowStatus($"Couldn't load this chapter: {error.Message}", busy: false, retry: true);
+            return;
+        }
+        if (cts.IsCancellationRequested || _current != chapter) return;
+        if (_pages.Count == 0) { ShowStatus("This chapter has no pages here.", busy: false, retry: true); return; }
+        _page = atEnd ? _pages.Count - 1 : Math.Clamp(startPage, 0, _pages.Count - 1);
+        HideStatus();
+        Draw();
+        SaveSoon();
+        Focus(FocusState.Programmatic);
+    }
+
+    private async Task<List<string>> LoadPagesAsync(bool fresh, CancellationToken ct)
+        => (await _site.GetChapterPagesAsync($"{_request.Id}:{_current!.Number}", _fullQuality, fresh, ct)).Value.Pages;
+
+    private Episode? Neighbour(int step)
+    {
+        var i = _current is null ? -1 : _chapters.IndexOf(_current);
+        var n = i + step;
+        return i >= 0 && n >= 0 && n < _chapters.Count ? _chapters[n] : null;
+    }
+
+    private static string Credit(Episode chapter)
+    {
+        var parts = new List<string> { chapter.ShortLabel };
+        if (!string.IsNullOrWhiteSpace(chapter.Name) && chapter.Name != chapter.ShortLabel && chapter.Name != $"Chapter {chapter.Chapter}") parts.Add(chapter.Name!);
+        if (chapter.Groups.Count > 0) parts.Add($"Scanlated by {string.Join(", ", chapter.Groups)}");
+        parts.Add("via MangaDex");
+        return string.Join(" · ", parts);
+    }
+
+    // ---------- drawing ----------
+
+    private void Draw()
+    {
+        if (_scrollMode)
+        {
+            PagesView.Visibility = Visibility.Collapsed;
+            Scroller.Visibility = Visibility.Visible;
+            Strip.Children.Clear();
+            for (var i = 0; i < _pages.Count; i++)
+            {
+                var image = new Image { Source = new BitmapImage(new Uri(_pages[i])), Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, Tag = i, MinHeight = 200 };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, $"Page {i + 1}");
+                image.ImageFailed += OnImageFailed;
+                // Once a page has its real height, the reserved space goes.
+                image.ImageOpened += (s, _) => ((Image)s).MinHeight = 0;
+                Strip.Children.Add(image);
+            }
+            var next = Neighbour(1);
+            EndText.Text = next is null ? "That's the latest chapter here." : $"End of {_current!.ShortLabel}.";
+            EndNextButton.Content = next is null ? "" : $"Next: {next.ShortLabel}";
+            EndNextButton.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+            EndPanel.Visibility = Visibility.Visible;
+            var start = _page;
+            Scroller.ChangeView(null, 0, null, disableAnimation: true);
+            if (start > 0) ScrollToPageWhenLaidOut(start);
+        }
+        else
+        {
+            Scroller.Visibility = Visibility.Collapsed;
+            PagesView.Visibility = Visibility.Visible;
+            ShowPage();
+        }
+        UpdatePageText();
+    }
+
+    /// <summary>Pages above have no height until they load; wait for them before jumping to your page.</summary>
+    private async void ScrollToPageWhenLaidOut(int page)
+    {
+        for (var tries = 0; tries < 40 && _scrollMode && page < Strip.Children.Count; tries++)
+        {
+            var above = Strip.Children.Take(page).OfType<Image>();
+            if (above.All(i => i.MinHeight == 0)) break;
+            await Task.Delay(150);
+        }
+        if (!_scrollMode || page >= Strip.Children.Count) return;
+        var target = Strip.Children[page].TransformToVisual(Strip).TransformPoint(new Windows.Foundation.Point(0, 0));
+        Scroller.ChangeView(null, target.Y * Scroller.ZoomFactor, null, disableAnimation: true);
+        _page = page;
+        UpdatePageText();
+    }
+
+    private void ShowPage()
+    {
+        PageImage.Source = new BitmapImage(new Uri(_pages[_page]));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PageImage, $"Page {_page + 1}");
+        // Load the next two now so turning is instant.
+        foreach (var n in new[] { _page + 1, _page + 2 })
+            if (n < _pages.Count) _ = new BitmapImage(new Uri(_pages[n])) { CreateOptions = BitmapCreateOptions.None };
+        UpdatePageText();
+        SaveSoon();
+    }
+
+    private void Turn(int step)
+    {
+        var n = _page + step;
+        if (n < 0) { if (Neighbour(-1) is { } prev) _ = OpenChapterAsync(prev, atEnd: true); return; }
+        if (n >= _pages.Count)
+        {
+            if (Neighbour(1) is { } next) _ = OpenChapterAsync(next);
+            else ShowStatusBriefly("That's the latest chapter here.");
+            return;
+        }
+        _page = n;
+        ShowPage();
+    }
+
+    /// <summary>The page in the middle of the window is the page you're on.</summary>
+    private void OnScrolled(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        if (!_scrollMode || Strip.Children.Count == 0) return;
+        var middle = Scroller.ActualHeight / 2;
+        for (var i = 0; i < Strip.Children.Count; i++)
+        {
+            var element = (FrameworkElement)Strip.Children[i];
+            var top = element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            if (top <= middle && top + element.ActualHeight * Scroller.ZoomFactor > middle)
+            {
+                if (_page != i) { _page = i; UpdatePageText(); SaveSoon(); }
+                return;
+            }
+        }
+    }
+
+    private void UpdatePageText() => PageText.Text = _pages.Count > 0 ? $"{_page + 1} / {_pages.Count}" : "";
+
+    private void UpdateButtons()
+    {
+        ModeButton.Content = _scrollMode ? "Scroll" : "Pages";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeButton, _scrollMode ? "Reading mode: scroll" : "Reading mode: pages");
+        QualityButton.Content = _fullQuality ? "Full quality" : "Data saver";
+        PrevButton.IsEnabled = Neighbour(-1) is not null;
+        NextButton.IsEnabled = Neighbour(1) is not null;
+    }
+
+    private async void OnImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        // The page server's address expired: fresh addresses once, keeping your place.
+        if (_retried || _current is null) return;
+        _retried = true;
+        Log.Info($"reader: a page didn't load ({e.ErrorMessage}); asking for fresh addresses");
+        try
+        {
+            _pages = await LoadPagesAsync(fresh: true, _loading?.Token ?? default);
+            Draw();
+        }
+        catch (Exception error) when (error is ApiException or OperationCanceledException) { Log.Warn("reader: fresh page addresses failed", error); }
+    }
+
+    // ---------- your place ----------
+
+    private void SaveSoon()
+    {
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_title is null || _current is null || _pages.Count == 0) return;
+        var chapter = _current.Number;
+        var page = _page;
+        var count = _pages.Count;
+        try
+        {
+            await _library.EditAsync(_title, e =>
+            {
+                e.Episode = chapter;
+                e.Time = page;
+                e.Duration = count;
+                if (page >= count - 1) e.WatchedEpisodes.Add(chapter);
+            });
+        }
+        catch (Exception error) { Log.Error("reader: saving your place failed", error); }
+    }
+
+    // ---------- controls ----------
+
+    private void OnPageTapped(object sender, TappedRoutedEventArgs e)
+        => Turn(e.GetPosition(PagesView).X < PagesView.ActualWidth / 2 ? -1 : 1);
+
+    private void OnNextChapter(object sender, RoutedEventArgs e) { if (Neighbour(1) is { } c) _ = OpenChapterAsync(c); }
+    private void OnPreviousChapter(object sender, RoutedEventArgs e) { if (Neighbour(-1) is { } c) _ = OpenChapterAsync(c); }
+
+    private async void OnMode(object sender, RoutedEventArgs e)
+    {
+        _scrollMode = !_scrollMode;
+        UpdateButtons();
+        if (_pages.Count > 0) Draw();
+        await _store.SetValueAsync("reader.mode", _scrollMode ? "scroll" : "pages");
+    }
+
+    private async void OnQuality(object sender, RoutedEventArgs e)
+    {
+        _fullQuality = !_fullQuality;
+        UpdateButtons();
+        await _store.SetValueAsync("reader.quality", _fullQuality ? "data" : "data-saver");
+        if (_current is not null) await OpenChapterAsync(_current, _page);
+    }
+
+    private void OnKey(object sender, KeyRoutedEventArgs e)
+    {
+        var handled = true;
+        switch (e.Key)
+        {
+            case VirtualKey.Right or VirtualKey.Space when !_scrollMode: Turn(1); break;
+            case VirtualKey.Left when !_scrollMode: Turn(-1); break;
+            case VirtualKey.N: OnNextChapter(this, new RoutedEventArgs()); break;
+            case VirtualKey.P: OnPreviousChapter(this, new RoutedEventArgs()); break;
+            case VirtualKey.M: OnMode(this, new RoutedEventArgs()); break;
+            case VirtualKey.Escape: Navigation.GoBack(); break;
+            default: handled = false; break;
+        }
+        e.Handled = handled;
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e) => Navigation.GoBack();
+
+    private async void OnRetry(object sender, RoutedEventArgs e)
+    {
+        if (_title is null || _chapters.Count == 0) await StartAsync();
+        else if (_current is not null) await OpenChapterAsync(_current, _page);
+    }
+
+    private void ShowStatus(string text, bool busy, bool retry = false)
+    {
+        StatusPanel.Visibility = Visibility.Visible;
+        StatusText.Text = text;
+        Spinner.IsActive = busy;
+        Spinner.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HideStatus() => StatusPanel.Visibility = Visibility.Collapsed;
+
+    private async void ShowStatusBriefly(string text)
+    {
+        ShowStatus(text, busy: false);
+        await Task.Delay(2000);
+        if (StatusText.Text == text) HideStatus();
+    }
+}

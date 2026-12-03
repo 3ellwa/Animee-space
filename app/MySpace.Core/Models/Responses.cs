@@ -81,7 +81,7 @@ public sealed class SeasonEntry
     [JsonPropertyName("format")] public string? Format { get; set; }
     [JsonPropertyName("year")] public int? Year { get; set; }
     [JsonPropertyName("cover")] public string? Cover { get; set; }
-    [JsonPropertyName("episodes")] public int? Episodes { get; set; }
+    [JsonPropertyName("episodes"), JsonConverter(typeof(LenientIntConverter))] public int? Episodes { get; set; }
     [JsonPropertyName("relation")] public string? Relation { get; set; }
     // cinemee: a TV season within the same title
     [JsonPropertyName("season")] public int? SeasonNumber { get; set; }

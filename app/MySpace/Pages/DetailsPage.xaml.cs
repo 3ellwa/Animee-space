@@ -65,8 +65,10 @@ public sealed partial class DetailsPage : Page
 
     // ---------- episodes ----------
 
-    /// <summary>Anime episodes play in the app; movies, TV and manga open in later steps.</summary>
-    private bool CanPlay => ViewModel.Site.Site == Site.Animee;
+    /// <summary>Every site's episodes open in the app: anime, movies and TV play, manga chapters are read.</summary>
+    private bool CanPlay => true;
+
+    private bool IsMovie => ViewModel.Site.Site == Site.Cinemee && ViewModel.Id.EndsWith('1');
 
     private void OnEpisodePrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
@@ -74,7 +76,8 @@ public sealed partial class DetailsPage : Page
         button.IsEnabled = CanPlay;
         var watched = _entry?.WatchedEpisodes.Contains(number) == true;
         button.Opacity = watched ? 0.6 : 1;
-        ToolTipService.SetToolTip(button, CanPlay ? (watched ? "Watched · play again" : "Play") : null);
+        var reading = ViewModel.Site.IsReading;
+        ToolTipService.SetToolTip(button, CanPlay ? (watched ? (reading ? "Read · read again" : "Watched · play again") : reading ? "Read" : "Play") : null);
     }
 
     /// <summary>Continue where you were, the next unwatched episode, or episode 1.</summary>
@@ -98,19 +101,22 @@ public sealed partial class DetailsPage : Page
         PlayButton.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
         if (target is { } n)
         {
-            PlayText.Text = _entry is { Episode: > 0 } e && e.Episode == n && e.Time > 0 ? $"Continue episode {n}" : $"Watch episode {n}";
+            var started = _entry is { Episode: > 0 } e && e.Episode == n && e.Time > 0;
+            PlayText.Text = ViewModel.Site.IsReading ? (started ? "Continue reading" : $"Read chapter {n}")
+                : IsMovie ? (started ? "Resume" : "Watch")
+                : started ? $"Continue episode {n}" : $"Watch episode {n}";
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PlayButton, PlayText.Text);
         }
     }
 
     private void OnPlay(object sender, RoutedEventArgs e)
     {
-        if (PlayTarget() is { } n) Navigation.ToPlayer(ViewModel.Site.Site, ViewModel.Id, n);
+        if (PlayTarget() is { } n) Navigation.ToEpisode(ViewModel.Site.Site, ViewModel.Id, n);
     }
 
     private void OnEpisodeClick(object sender, RoutedEventArgs e)
     {
-        if (CanPlay && (sender as FrameworkElement)?.Tag is int number) Navigation.ToPlayer(ViewModel.Site.Site, ViewModel.Id, number);
+        if (CanPlay && (sender as FrameworkElement)?.Tag is int number) Navigation.ToEpisode(ViewModel.Site.Site, ViewModel.Id, number);
     }
 
     // ---------- library ----------

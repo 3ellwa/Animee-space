@@ -137,14 +137,15 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Keeps the highlighted section in step with the page shown (also after Back).</summary>
-    private void OnNavigated()
+    private void OnNavigated(object? parameter)
     {
         AppTitleBar.IsBackButtonEnabled = Navigation.CanGoBack;
         var tag = ContentFrame.Content switch
         {
             HomePage => "home",
             LibraryPage => "library",
-            BrowsePage page => page.Site.ToString().ToLowerInvariant(),
+            // The page reads its site in OnNavigatedTo, after this runs: go by the argument.
+            BrowsePage => (parameter is Site site ? site : Site.Animee).ToString().ToLowerInvariant(),
             SchedulePage => "schedule",
             _ => null,
         };

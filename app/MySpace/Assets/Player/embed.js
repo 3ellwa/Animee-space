@@ -15,7 +15,8 @@
   frame.title = 'Episode player';
   frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
   frame.allowFullscreen = true;
-  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  // Some players refuse to play when they see where they're embedded: they get no referrer.
+  frame.referrerPolicy = params.get('noref') === '1' ? 'no-referrer' : 'strict-origin-when-cross-origin';
   // Without allow-popups or allow-top-navigation: ad tabs, pop-ups and redirects are stopped.
   if (params.get('sandbox') === '1') {
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-forms allow-orientation-lock');

@@ -13,6 +13,7 @@ using MySpace.Core.Api;
 using MySpace.Core.Library;
 using MySpace.Core.Models;
 using MySpace.Core.Playback;
+using MySpace.Core.Sites;
 using MySpace.Services;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Media;
@@ -43,7 +44,8 @@ public sealed partial class PlayerPage : Page
     private readonly LibraryService _library = AppServices.Get<LibraryService>();
     private readonly AccountService _account = AppServices.Get<AccountService>();
     private readonly PlayerSettings _settings = AppServices.Get<PlayerSettings>();
-    private readonly IReadOnlyList<IEpisodeSource> _sources = AppServices.Get<IReadOnlyList<IEpisodeSource>>();
+    private IReadOnlyList<IEpisodeSource> _sources = [];
+    private Dictionary<int, string> _episodeLabels = [];
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly DispatcherQueueTimer _saveTimer;
     private readonly DispatcherQueueTimer _hideTimer;
@@ -139,6 +141,7 @@ public sealed partial class PlayerPage : Page
         if (e.Parameter is not PlayRequest request) return;
         _request = request;
         _episode = request.Episode;
+        _sources = AppServices.Get<PlaybackSources>().For(request.Site);
         await _settings.LoadAsync();
         ShowSettings();
         await StartAsync();
@@ -174,12 +177,16 @@ public sealed partial class PlayerPage : Page
             {
                 var list = (await sites[_request.Site].GetEpisodesAsync(_request.Id)).Value;
                 _episodes = list.Episodes.Select(ep => ep.Number).Where(n => n > 0).Distinct().Order().ToList();
+                // TV on cinemee: "S2 · E1" for an episode numbered straight through the seasons.
+                _episodeLabels = list.Episodes.Where(ep => ep.Season is not null && ep.Label is not null)
+                    .GroupBy(ep => ep.Number).ToDictionary(g => g.Key, g => g.First().Label!);
             }
             catch (ApiException error) { Log.Warn("player: episode list unavailable", error); }
 
             // Audio: what you chose for this title last time, else the account's "prefer dub".
             var entry = await _library.GetAsync(_request.Site, _request.Id);
             _dub = entry?.Language switch { "dub" => true, "sub" => false, _ => ((_account.Prefs ?? 0) & 4) != 0 };
+            if (!_sources.Any(s => s.OffersDub)) _dub = false; // movies and TV: one version
             if (_settings.SmartResume && entry is { Episode: var ep, Time: > 10 } && ep == _episode && (entry.Duration == 0 || entry.Time < entry.Duration - 30))
                 _resumeAt = entry.Time;
             await PlayAsync();
@@ -589,9 +596,10 @@ public sealed partial class PlayerPage : Page
     private void BuildServerList()
     {
         ServerList.Children.Clear();
-        foreach (var dub in new[] { false, true })
+        var hasDub = _sources.Any(s => s.OffersDub);
+        foreach (var dub in hasDub ? new[] { false, true } : [false])
         {
-            ServerList.Children.Add(Header(dub ? "DUB" : "SUB"));
+            if (hasDub) ServerList.Children.Add(Header(dub ? "DUB" : "SUB"));
             var any = false;
             foreach (var source in _sources.Where(s => !dub || s.OffersDub))
             {
@@ -942,7 +950,9 @@ public sealed partial class PlayerPage : Page
     private void UpdateEpisodeText()
     {
         var total = _episodes.Count > 0 ? _episodes[^1] : _title?.Episodes;
-        EpisodeText.Text = total is > 0 ? $"Episode {_episode} of {total}" : $"Episode {_episode}";
+        EpisodeText.Text = _request.Site == Site.Cinemee && total == 1 ? "Movie"
+            : _episodeLabels.TryGetValue(_episode, out var label) ? $"{label} · episode {_episode} of {total}"
+            : total is > 0 ? $"Episode {_episode} of {total}" : $"Episode {_episode}";
         PrevButton.IsEnabled = PreviousEpisode() is not null;
         NextButton.IsEnabled = NextEpisode() is not null;
     }

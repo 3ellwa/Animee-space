@@ -157,3 +157,18 @@ public sealed class SiteApiClientTests : IAsyncLifetime
         Assert.Null(await cache.GetAsync("old"));
     }
 }
+
+public sealed class TitleJsonTests
+{
+    [Fact]
+    public void FractionalChapterCountsKeepTheWholePart()
+    {
+        // mangee lists send the latest chapter number, which can have a fraction.
+        var list = System.Text.Json.JsonSerializer.Deserialize(
+            """{"results":[{"id":"65","episodes":200.3,"availableEpisodes":"12"},{"id":"66","episodes":null}]}""",
+            MySpace.Core.Models.ApiJson.Default.TitleList)!;
+        Assert.Equal(200, list.Results[0].Episodes);
+        Assert.Equal(12, list.Results[0].AvailableEpisodes);
+        Assert.Null(list.Results[1].Episodes);
+    }
+}

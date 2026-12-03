@@ -39,7 +39,8 @@ public static class AppServices
         // Native playback sources, tried in this order; video goes straight from them to this PC.
         services.AddSingleton<IMatchCache>(sp => new StoreMatchCache(sp.GetRequiredService<LibraryStore>()));
         services.AddSingleton(sp => new AniListIds(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()));
-        services.AddSingleton<IReadOnlyList<IEpisodeSource>>(sp => new IEpisodeSource[]
+        services.AddSingleton(sp => new PlaybackSources(
+            animee: new IEpisodeSource[]
         {
             new KickAssAnimeSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
             new AnimeParadiseSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
@@ -47,7 +48,9 @@ public static class AppServices
             // The website's other web players aren't here: Rem showed scam ads over the episode (Dec 2,
             // 2026) and the rest refuse to run sandboxed, so they can't be kept ad-free.
             new AniEmbedSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<AniListIds>()),
-        });
+        },
+            // cinemee: its own servers' web players, as the site resolves them.
+            cinemee: SiteEmbedSource.Cinemee(sp.GetRequiredService<SiteClients>()[Site.Cinemee])));
         services.AddSingleton(sp => new LibraryService(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         services.AddSingleton(sp => new AccountService(
             sp.GetRequiredService<AccountClient>(), sp.GetRequiredService<ISessionTokenStore>(),

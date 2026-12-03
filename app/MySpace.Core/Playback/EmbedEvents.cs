@@ -42,6 +42,20 @@ public static class EmbedEvents
             // Any word from these players means the episode loaded.
             return new EmbedEvent(Kind(name, EmbedEventKind.Ready), Valid(time), Valid(duration));
         }
+        // vidcore: {event or type: 'vidcore:play' | 'vidcore:ended', info} (info may be a JSON string).
+        var vidcore = Str(m, "event") ?? Str(m, "type") ?? "";
+        if (vidcore.StartsWith("vidcore:", StringComparison.Ordinal))
+        {
+            var info = m.TryGetProperty("info", out var i) ? i : default;
+            if (info.ValueKind == JsonValueKind.String)
+            {
+                try { using var inner = JsonDocument.Parse(info.GetString() ?? ""); info = inner.RootElement.Clone(); }
+                catch (JsonException) { info = default; }
+            }
+            var time = info.ValueKind == JsonValueKind.Object ? Num(info, "time") ?? Num(info, "currentTime") : null;
+            var duration = info.ValueKind == JsonValueKind.Object ? Num(info, "duration") : null;
+            return new EmbedEvent(Kind(vidcore[8..], EmbedEventKind.Other), Valid(time), Valid(duration));
+        }
         if (Str(m, "type") == "PLAYER_EVENT" || Str(m, "source") == "vidnest-player")
         {
             var state = Str(m, "type") == "PLAYER_EVENT" && m.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object ? data : m;

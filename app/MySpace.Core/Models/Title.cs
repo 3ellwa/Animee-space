@@ -18,8 +18,8 @@ public sealed class Title
     [JsonPropertyName("banner")] public string? Banner { get; set; }
     [JsonPropertyName("format")] public string? Format { get; set; }
     [JsonPropertyName("status")] public string? Status { get; set; }
-    [JsonPropertyName("episodes")] public int? Episodes { get; set; }
-    [JsonPropertyName("availableEpisodes")] public int? AvailableEpisodes { get; set; }
+    [JsonPropertyName("episodes"), JsonConverter(typeof(LenientIntConverter))] public int? Episodes { get; set; }
+    [JsonPropertyName("availableEpisodes"), JsonConverter(typeof(LenientIntConverter))] public int? AvailableEpisodes { get; set; }
     [JsonPropertyName("seasonCount")] public int? SeasonCount { get; set; }
     [JsonPropertyName("duration")] public int? Duration { get; set; }
     [JsonPropertyName("score")] public double? Score { get; set; }

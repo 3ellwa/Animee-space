@@ -43,7 +43,7 @@ public sealed partial class LibraryCard : UserControl
     private void OnClick(object sender, RoutedEventArgs e)
     {
         if (Item is not { } item) return;
-        if (Resume && item.Site == Core.Sites.Site.Animee && item.Entry.Episode > 0) Navigation.ToPlayer(item.Site, item.Id, item.Entry.Episode);
+        if (Resume && item.Entry.Episode > 0) Navigation.ToEpisode(item.Site, item.Id, item.Entry.Episode);
         else Navigation.ToTitle(item.Site, item.Id);
     }
 }

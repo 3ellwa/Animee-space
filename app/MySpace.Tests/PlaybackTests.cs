@@ -144,6 +144,14 @@ public class EmbedTests
     }
 
     [Fact]
+    public void Vidcore_play_and_end_are_read()
+    {
+        Assert.Equal(EmbedEventKind.Play, EmbedEvents.Parse("""{"event":"vidcore:play"}""")!.Kind);
+        var end = EmbedEvents.Parse("""{"type":"vidcore:ended","info":"{\"duration\":5400}"}""")!;
+        Assert.Equal((EmbedEventKind.Ended, 5400.0), (end.Kind, end.Duration));
+    }
+
+    [Fact]
     public void AniList_answers_and_missing_episodes_are_recognised()
     {
         Assert.Equal("176496", AniListIds.Parse("""{"data":{"Media":{"id":176496,"isAdult":false}}}"""));

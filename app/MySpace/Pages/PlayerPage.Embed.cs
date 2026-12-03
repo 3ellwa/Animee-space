@@ -101,7 +101,7 @@ public sealed partial class PlayerPage
         if (embed.StartParameter is { } start && _resumeAt > 5)
             page = new UriBuilder(page) { Query = $"{page.Query.TrimStart('?')}&{start}={(int)_resumeAt}" }.Uri;
         var holder = $"https://{EmbedHost}/embed.html?src={Uri.EscapeDataString(page.ToString())}"
-            + $"&origin={Uri.EscapeDataString(embed.Origin.GetLeftPart(UriPartial.Authority))}&sandbox={(embed.Sandboxed ? 1 : 0)}";
+            + $"&origin={Uri.EscapeDataString(embed.Origin.GetLeftPart(UriPartial.Authority))}&sandbox={(embed.Sandboxed ? 1 : 0)}&noref={(embed.NoReferrer ? 1 : 0)}";
 
         var started = _embedStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _embedActive = true;

@@ -97,15 +97,42 @@ public sealed class SiteApiClient
     public async Task<ApiResult<GenreList>> GetGenresAsync(CancellationToken ct = default)
         => await GetAsync("api/genres", DayTtl, ApiJson.Default.GenreList, ct).ConfigureAwait(false);
 
-    /// <summary>mangee: one chapter's pages, as absolute image addresses on the Worker's proxy.</summary>
-    public async Task<ApiResult<ChapterPages>> GetChapterPagesAsync(string episodeId, CancellationToken ct = default)
+    /// <summary>
+    /// mangee: one chapter's pages, as absolute image addresses on the Worker's proxy.
+    /// <paramref name="fullQuality"/>: the original images instead of MangaDex's smaller "data saver" ones.
+    /// <paramref name="fresh"/>: skip the saved copy (its page addresses expire after about 15 minutes).
+    /// </summary>
+    public async Task<ApiResult<ChapterPages>> GetChapterPagesAsync(string episodeId, bool fullQuality = false, bool fresh = false, CancellationToken ct = default)
     {
         if (!Site.IsReading) throw new InvalidOperationException("Only mangee has chapter pages.");
         if (!System.Text.RegularExpressions.Regex.IsMatch(episodeId, @"^\d{1,12}:\d{1,4}$"))
             throw new ArgumentException("Not a chapter reference.", nameof(episodeId));
-        var result = await GetAsync($"api/episode/{Uri.EscapeDataString(episodeId)}/pages", PagesTtl, ApiJson.Default.ChapterPages, ct).ConfigureAwait(false);
+        var result = await GetAsync($"api/episode/{Uri.EscapeDataString(episodeId)}/pages?quality={(fullQuality ? "data" : "data-saver")}",
+            fresh ? TimeSpan.Zero : PagesTtl, ApiJson.Default.ChapterPages, ct).ConfigureAwait(false);
         result.Value.Pages = result.Value.Pages.Select(Absolute).OfType<string>().ToList();
         return result;
+    }
+
+    /// <summary>
+    /// A server's web player for one episode, as the site resolves it (cinemee turns its straight-through
+    /// episode numbers into season and episode for each server). Never saved: some servers' addresses
+    /// are made per visit. Only the page address comes from the site; the video plays from the server.
+    /// </summary>
+    public async Task<(Uri Page, Uri Origin)> GetEmbedAsync(string id, int episode, string server, bool dub, CancellationToken ct = default)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(server ?? "", "^[a-z0-9][a-z0-9_-]{0,39}$")) throw new ArgumentException("Not a server id.", nameof(server));
+        if (episode is < 1 or > 5000) throw new ArgumentOutOfRangeException(nameof(episode));
+        var body = await FetchAsync($"api/episode/{ValidId(id)}:{episode}/sources?server={server}&category={(dub ? "dub" : "sub")}", ct).ConfigureAwait(false);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("embedUrl", out var page) && page.ValueKind == JsonValueKind.String
+                && Uri.TryCreate(page.GetString(), UriKind.Absolute, out var pageUri) && pageUri.Scheme == Uri.UriSchemeHttps)
+                return (pageUri, new Uri(pageUri.GetLeftPart(UriPartial.Authority)));
+        }
+        catch (JsonException) { /* unreadable: below */ }
+        throw new ApiException($"{Site.Name} sent no player for this episode.");
     }
 
     private async Task<ApiResult<TitleList>> GetTitlesAsync(string path, TimeSpan ttl, CancellationToken ct)

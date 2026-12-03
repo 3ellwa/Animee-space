@@ -32,7 +32,11 @@ public sealed record PlaybackStream(
 /// once the episode loads, so silence means it isn't there. <paramref name="StartParameter"/>: the query
 /// parameter that makes it start at a time in seconds, if it has one.
 /// </summary>
-public sealed record EmbedInfo(Uri Origin, bool Sandboxed, bool SaysReady, string? StartParameter);
+public sealed record EmbedInfo(Uri Origin, bool Sandboxed, bool SaysReady, string? StartParameter)
+{
+    /// <summary>The frame sends no referrer (players that refuse to play when they see where they're embedded).</summary>
+    public bool NoReferrer { get; init; }
+}
 
 /// <summary>A source refused or could not find the episode; the message is shown as is.</summary>
 public sealed class PlaybackException(string message, Exception? inner = null) : Exception(message, inner);
