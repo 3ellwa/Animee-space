@@ -143,7 +143,7 @@ public sealed partial class DetailsPage
         var mine = TitleDownloads();
         var active = mine.Where(r => r.State is DownloadState.Downloading or DownloadState.Queued).ToList();
         if (active.Count > 0)
-            Add($"Pause this title's downloads ({active.Count})", () => { foreach (var r in active) _downloads.Pause(r); });
+            Add($"Pause this title's downloads ({active.Count})", () => _downloads.PauseMany(active));
         if (mine.Count > 0)
         {
             DownloadAllMenu.Items.Add(new MenuFlyoutSeparator());
@@ -187,21 +187,21 @@ public sealed partial class DetailsPage
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         }
 
+        // A whole series is hundreds of small files to write: off the UI thread, one list change.
         if (Reading)
         {
             var full = await DownloadActions.FullQualityChaptersAsync();
-            foreach (var n in numbers)
-                if (ViewModel.Episodes.FirstOrDefault(c => c.Number == n) is { } chapter)
-                    _downloads.AddChapter(title, chapter, full, DownloadActions.ChapterCredit(chapter));
+            var wanted = numbers.ToHashSet();
+            var chapters = ViewModel.Episodes.Where(c => wanted.Contains(c.Number)).DistinctBy(c => c.Number)
+                .Select(c => (c, (string?)DownloadActions.ChapterCredit(c))).ToList();
+            await Task.Run(() => _downloads.AddChapters(title, chapters, full));
         }
         else
         {
             var match = DownloadActions.MatchFor(title);
             var height = AppServices.Get<DesktopSettings>().DownloadQuality;
-            foreach (var n in numbers)
-                _downloads.AddEpisode(title, match, n, $"Episode {n}", height, AppServices.DownloadEpisodeSource);
+            await Task.Run(() => _downloads.AddEpisodes(title, match, numbers, height, AppServices.DownloadEpisodeSource));
         }
-        foreach (var (number, button) in _downloadButtons) ShowDownload(button, number);
     }
 
     private async Task DeleteTitleDownloadsAsync(IReadOnlyList<DownloadRecord> records)
@@ -217,6 +217,6 @@ public sealed partial class DetailsPage
             DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        foreach (var record in records) await _downloads.DeleteAsync(record);
+        await _downloads.DeleteManyAsync(records);
     }
 }

@@ -26,16 +26,17 @@ public sealed class DownloadCleanup(DownloadManager downloads, DesktopSettings s
         if (!await _running.WaitAsync(0)) return;
         try
         {
-            var watched = new Dictionary<(string Site, string Id), SortedSet<int>>();
+            var entries = new Dictionary<(string Site, string Id), LibraryEntry?>();
             var removed = await downloads.CleanUpWatchedAsync(async record =>
             {
-                if (!watched.TryGetValue((record.Site, record.TitleId), out var set))
+                // Open in the player or reader right now: leave it alone.
+                if (DownloadActions.Open == $"{record.Site}/{record.TitleId}") return false;
+                if (!entries.TryGetValue((record.Site, record.TitleId), out var entry))
                 {
-                    set = SiteInfo.TryParse(record.Site) is { } site && await store.GetAsync(site.Site, record.TitleId) is { } entry
-                        ? entry.WatchedEpisodes : [];
-                    watched[(record.Site, record.TitleId)] = set;
+                    entry = SiteInfo.TryParse(record.Site) is { } site ? await store.GetAsync(site.Site, record.TitleId) : null;
+                    entries[(record.Site, record.TitleId)] = entry;
                 }
-                return set.Contains(record.Number);
+                return entry is not null && DownloadManager.IsFinished(entry, record.Number, record.Kind == DownloadKind.Chapter);
             }, After, DateTimeOffset.UtcNow);
             if (removed > 0) Log.Info($"downloads: removed {removed} watched");
         }

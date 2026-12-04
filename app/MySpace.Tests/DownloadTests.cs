@@ -541,6 +541,90 @@ public sealed class DownloadTests : IDisposable
         Assert.Equal(now.AddDays(2), Assert.Single(again.Items).WatchedSince);
     }
 
+    [Fact]
+    public async Task One_unlabelled_track_is_saved_as_japanese_without_a_dub()
+    {
+        // One Piece on Sora: a single audio track called "Default" with no LANGUAGE.
+        const string onePiece = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="stereo",NAME="Default",CHANNELS="2",URI="a-default/playlist.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=1809230,CODECS="avc1.4D401E,mp4a.40.2",RESOLUTION=640x360,AUDIO="stereo"
+            v360/playlist.m3u8
+            """;
+        var host = new Host(uri => uri == Manifest ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(onePiece, Encoding.UTF8) } : null);
+        var record = NewRecord(new DownloadFolder(_root));
+
+        await Downloader(host).RunAsync(Stream(), record, null, CancellationToken.None);
+
+        Assert.Equal(["jpn"], record.AudioLanguages);
+        Assert.False(record.HasDub);
+        Assert.Equal("Japanese audio only", record.AudioSummary);
+        var master = await File.ReadAllTextAsync(Path.Combine(record.Folder, "master.m3u8"));
+        Assert.Contains("LANGUAGE=\"jpn\"", master);
+    }
+
+    [Fact]
+    public async Task Deleting_everything_mid_queue_starts_nothing_new()
+    {
+        var host = new SlowHost();
+        var started = 0;
+        var manager = Manager(host, (_, _) => { Interlocked.Increment(ref started); return Task.FromResult(Stream()); });
+        manager.Start();
+        for (var n = 1; n <= 4; n++) manager.AddEpisode(Frieren, FrierenMatch, n, $"Episode {n}", 720, "kickassanime");
+        await host.FirstPiece.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await manager.DeleteAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        host.Release();
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, Volatile.Read(ref started)); // only episode 1 ever asked the server
+        Assert.Empty(manager.Items);
+        Assert.Empty(manager.Folder.All());
+    }
+
+    [Fact]
+    public async Task Pausing_many_leaves_none_running()
+    {
+        var host = new SlowHost();
+        var started = 0;
+        var manager = Manager(host, (_, _) => { Interlocked.Increment(ref started); return Task.FromResult(Stream()); });
+        manager.Start();
+        for (var n = 1; n <= 3; n++) manager.AddEpisode(Frieren, FrierenMatch, n, $"Episode {n}", 720, "kickassanime");
+        await host.FirstPiece.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        manager.PauseMany(manager.Items);
+        host.Release();
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.All(manager.Items, r => Assert.Equal(DownloadState.Paused, r.State));
+        Assert.Equal(1, Volatile.Read(ref started));
+    }
+
+    [Fact]
+    public void Adding_a_whole_series_is_one_list_change()
+    {
+        var manager = Manager(new Host());
+        var changes = 0;
+        manager.ListChanged += () => changes++;
+        manager.AddEpisodes(Frieren, FrierenMatch, Enumerable.Range(1, 28), 720, "kickassanime");
+        Assert.Equal(1, changes);
+        Assert.Equal(28, manager.Items.Count);
+        Assert.Equal(28, manager.Folder.All().Count());
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 2 }, 2, 0, 0, 1, true)]       // an earlier episode
+    [InlineData(new[] { 1, 2 }, 2, 600, 1400, 2, false)] // the current one, half watched
+    [InlineData(new[] { 1, 2 }, 2, 1300, 1400, 2, true)] // the current one, near the end
+    [InlineData(new[] { 1, 2 }, 2, 0, 1400, 2, true)]    // the current one, played to the end
+    [InlineData(new[] { 1, 2 }, 2, 0, 0, 2, false)]      // just started, nothing saved yet
+    [InlineData(new[] { 1 }, 2, 0, 0, 3, false)]         // not ticked
+    public void An_episode_counts_as_watched_once_it_was_played_through(int[] ticked, int current, int time, int duration, int number, bool expected)
+    {
+        var entry = new MySpace.Core.Library.LibraryEntry { Episode = current, Time = time, Duration = duration, WatchedEpisodes = [.. ticked] };
+        Assert.Equal(expected, DownloadManager.IsFinished(entry, number, chapter: false));
+    }
+
     private sealed class SyncProgress(Action<DownloadProgress> report) : IProgress<DownloadProgress>
     {
         public void Report(DownloadProgress value) => report(value);

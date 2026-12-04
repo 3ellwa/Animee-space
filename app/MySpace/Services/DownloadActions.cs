@@ -8,6 +8,11 @@ namespace MySpace.Services;
 /// <summary>What the player, the reader and the title page share about downloads.</summary>
 public static class DownloadActions
 {
+    /// <summary>The title open in the player or reader ("animee/52991"); its downloads are never removed meanwhile.</summary>
+    public static volatile string? Open;
+
+    public static string Key(Core.Sites.Site site, string id) => $"{Core.Sites.SiteInfo.Of(site).Name}/{id}";
+
     /// <summary>How a title is looked up on the episode servers.</summary>
     public static AnimeTitle MatchFor(Title title) => new(title.Id,
         new[] { title.Name, title.NameRomaji, title.NameNative }.Where(n => !string.IsNullOrWhiteSpace(n)).Cast<string>().Distinct().ToList(),

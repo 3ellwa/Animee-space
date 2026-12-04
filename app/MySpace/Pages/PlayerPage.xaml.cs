@@ -153,6 +153,7 @@ public sealed partial class PlayerPage : Page
         DownloadPill.Visibility = request.Site == Site.Animee ? Visibility.Visible : Visibility.Collapsed;
         _downloads.Changed += OnDownloadChanged;
         _downloads.ListChanged += OnDownloadListChanged;
+        DownloadActions.Open = DownloadActions.Key(request.Site, request.Id);
         await _settings.LoadAsync();
         ShowSettings();
         await StartAsync();
@@ -164,6 +165,7 @@ public sealed partial class PlayerPage : Page
         _loading?.Cancel();
         _downloads.Changed -= OnDownloadChanged;
         _downloads.ListChanged -= OnDownloadListChanged;
+        DownloadActions.Open = null;
         foreach (var timer in new[] { _saveTimer, _presenceTimer, _hideTimer, _upNextTimer, _noteTimer, _feedbackTimer, _seekBubbleTimer, _holdTimer })
             timer.Stop();
         SetWindowMode(PlayerWindowMode.Normal);

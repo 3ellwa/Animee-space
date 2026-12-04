@@ -1,4 +1,5 @@
 using MySpace.Core.Api;
+using MySpace.Core.Library;
 using MySpace.Core.Models;
 using MySpace.Core.Playback;
 using MySpace.Core.Sites;
@@ -114,11 +115,29 @@ public sealed class DownloadManager
     }
 
     public DownloadRecord AddChapter(Title title, Episode chapter, bool fullQuality, string? credit)
+        => Add(ChapterRecord(title, chapter, fullQuality, credit));
+
+    /// <summary>Many episodes at once (a whole series): one list change, not one per episode.</summary>
+    public void AddEpisodes(Title title, AnimeTitle match, IEnumerable<int> episodes, int? maxHeight, string sourceId)
+        => AddMany(episodes.Select(n =>
+        {
+            var record = NewRecord(Site.Animee, title, DownloadKind.Episode, n, $"Episode {n}");
+            record.SourceId = sourceId;
+            record.Match = SavedTitle.From(match);
+            record.MaxHeight = maxHeight;
+            return record;
+        }));
+
+    /// <summary>Many chapters at once, each with its credit line.</summary>
+    public void AddChapters(Title title, IEnumerable<(Episode Chapter, string? Credit)> chapters, bool fullQuality)
+        => AddMany(chapters.Select(c => ChapterRecord(title, c.Chapter, fullQuality, c.Credit)));
+
+    private DownloadRecord ChapterRecord(Title title, Episode chapter, bool fullQuality, string? credit)
     {
         var record = NewRecord(Site.Mangee, title, DownloadKind.Chapter, chapter.Number, chapter.ShortLabel);
         record.FullQuality = fullQuality;
         record.Credit = credit;
-        return Add(record);
+        return record;
     }
 
     private DownloadRecord NewRecord(Site site, Title title, DownloadKind kind, int number, string label) => new()
@@ -139,21 +158,38 @@ public sealed class DownloadManager
 
     private DownloadRecord Add(DownloadRecord record)
     {
-        lock (_gate)
-        {
-            var existing = _items.FirstOrDefault(r => r.Folder == record.Folder);
-            if (existing is not null)
-            {
-                // Already there: a stopped or failed one is simply started again.
-                if (existing.State is DownloadState.Paused or DownloadState.Failed) { existing.State = DownloadState.Queued; existing.Error = null; }
-                record = existing;
-            }
-            else _items.Add(record);
-            Save(record);
-        }
+        lock (_gate) record = Put(record);
         ListChanged?.Invoke();
         _wake.Release();
         return Copy(record);
+    }
+
+    private void AddMany(IEnumerable<DownloadRecord> records)
+    {
+        var any = false;
+        foreach (var record in records)
+        {
+            lock (_gate) Put(record);
+            any = true;
+        }
+        if (!any) return;
+        ListChanged?.Invoke();
+        _wake.Release();
+    }
+
+    /// <summary>Adds or restarts one (under the lock); returns the record kept.</summary>
+    private DownloadRecord Put(DownloadRecord record)
+    {
+        var existing = _items.FirstOrDefault(r => r.Folder == record.Folder);
+        if (existing is not null)
+        {
+            // Already there: a stopped or failed one is simply started again.
+            if (existing.State is DownloadState.Paused or DownloadState.Failed) { existing.State = DownloadState.Queued; existing.Error = null; }
+            record = existing;
+        }
+        else _items.Add(record);
+        Save(record);
+        return record;
     }
 
     // ---------- controls ----------
@@ -193,8 +229,30 @@ public sealed class DownloadManager
     /// <summary>Stops everything and removes every download.</summary>
     public async Task DeleteAllAsync()
     {
-        foreach (var record in Items) await DeleteAsync(record).ConfigureAwait(false);
+        await DeleteManyAsync(Items).ConfigureAwait(false);
         lock (_gate) _finishedInBatch.Clear();
+    }
+
+    /// <summary>
+    /// Deletes several. The waiting ones go first and the one downloading last, so the queue
+    /// doesn't start (and contact a server for) each next one only to have it deleted too.
+    /// </summary>
+    public async Task DeleteManyAsync(IEnumerable<DownloadRecord> records)
+    {
+        foreach (var record in RunningLast(records)) await DeleteAsync(record).ConfigureAwait(false);
+    }
+
+    /// <summary>Pauses several, the one downloading last (see <see cref="DeleteManyAsync"/>).</summary>
+    public void PauseMany(IEnumerable<DownloadRecord> records)
+    {
+        foreach (var record in RunningLast(records)) Pause(record);
+    }
+
+    private List<DownloadRecord> RunningLast(IEnumerable<DownloadRecord> records)
+    {
+        string? running;
+        lock (_gate) running = _running?.Folder;
+        return [.. records.OrderBy(r => r.Folder == running)];
     }
 
     /// <summary>
@@ -221,6 +279,18 @@ public sealed class DownloadManager
             if (remove) { await DeleteAsync(record).ConfigureAwait(false); removed++; }
         }
         return removed;
+    }
+
+    /// <summary>
+    /// The player ticks an episode the moment it starts (as the website does), so the one you're
+    /// on only counts once it was played to the end: progress back at 0, or past 85%. The reader
+    /// ticks a chapter only at its last page.
+    /// </summary>
+    public static bool IsFinished(LibraryEntry entry, int number, bool chapter)
+    {
+        if (!entry.WatchedEpisodes.Contains(number)) return false;
+        if (chapter || entry.Episode != number) return true;
+        return entry.Duration > 0 && (entry.Time == 0 || entry.Time > entry.Duration * 0.85);
     }
 
     private void Control(DownloadRecord which, Action<DownloadRecord> change)

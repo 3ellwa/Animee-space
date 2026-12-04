@@ -67,6 +67,7 @@ public sealed partial class ReaderPage : Page
         UpdateButtons();
         _downloads.Changed += OnDownloadChanged;
         _downloads.ListChanged += OnDownloadListChanged;
+        DownloadActions.Open = DownloadActions.Key(Site.Mangee, _request.Id);
         await StartAsync();
     }
 
@@ -76,6 +77,7 @@ public sealed partial class ReaderPage : Page
         _loading?.Cancel();
         _downloads.Changed -= OnDownloadChanged;
         _downloads.ListChanged -= OnDownloadListChanged;
+        DownloadActions.Open = null;
         if (_saveTimer.IsRunning) { _saveTimer.Stop(); await SaveAsync(); }
         _ = _account.FlushAsync();
         _presence.Browsing(Site.Mangee);

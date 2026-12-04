@@ -85,12 +85,7 @@ public sealed partial class MainWindow : Window
             if (_flushedOnClose) return;
             e.Cancel = true;
             _flushedOnClose = true;
-            if (account.IsSignedIn)
-            {
-                try { await account.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
-                catch (TimeoutException) { Log.Warn("closing: sync did not finish in time; changes upload next start"); }
-                catch (Exception error) { Log.Warn("closing: sync failed", error); }
-            }
+            await FlushAsync();
             await ShutDownAsync();
             Close();
         };
@@ -104,12 +99,32 @@ public sealed partial class MainWindow : Window
 
     private void OnDownloadsIdle() => Ui.Post(() =>
     {
-        if (_quitWhenDownloaded && _hidden && !_quitting)
+        if (_quitWhenDownloaded && _hidden && !_quitting && !_flushedOnClose)
         {
             Log.Info("downloads done; quitting as asked when the window was closed");
-            Quit();
+            QuitInBackground();
         }
     });
+
+    /// <summary>Quits from the tray without bringing the window back (it was closed already).</summary>
+    private async void QuitInBackground()
+    {
+        _quitting = true;
+        _flushedOnClose = true;
+        await FlushAsync();
+        await ShutDownAsync();
+        Application.Current.Exit();
+    }
+
+    /// <summary>Uploads what is waiting, a few seconds at most.</summary>
+    private static async Task FlushAsync()
+    {
+        var account = AppServices.Get<AccountService>();
+        if (!account.IsSignedIn) return;
+        try { await account.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (TimeoutException) { Log.Warn("closing: sync did not finish in time; changes upload next start"); }
+        catch (Exception error) { Log.Warn("closing: sync failed", error); }
+    }
     private Site _browsing = Site.Animee;
 
     /// <summary>Out of sight in the tray: what was playing stops (and is saved), Discord shows nothing.</summary>
