@@ -89,8 +89,10 @@ public sealed partial class PlayerPage
         // The quality picked in the player, at most 1080p; 720p when it's on Auto.
         var maxHeight = _settings.Quality is { } q ? Math.Min(q, 1080) : 720;
         var episodes = new[] { _episode }.Concat(UpcomingEpisodes()).Take(count).ToList();
+        // From the server playing now when it can be downloaded from (Noor: Arabic subtitles), else Sora.
+        var from = _source is { } playing && AppServices.DownloadSources.Contains(playing.Id) ? playing.Id : AppServices.DownloadEpisodeSource;
         foreach (var n in episodes)
-            _downloads.AddEpisode(_title, _match, n, $"Episode {n}", maxHeight, AppServices.DownloadEpisodeSource);
+            _downloads.AddEpisode(_title, _match, n, $"Episode {n}", maxHeight, from);
         UpdateDownloadButton();
         ShowNote(episodes.Count == 1
             ? $"Downloading episode {_episode} ({maxHeight}p). It keeps going while you browse; see All downloads."

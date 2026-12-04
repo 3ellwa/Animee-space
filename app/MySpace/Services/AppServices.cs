@@ -25,8 +25,11 @@ public static class AppServices
     public static string DataFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySpace");
 
-    /// <summary>The only server episodes are downloaded from (Sora).</summary>
+    /// <summary>The server episodes are downloaded from unless the one playing is also in <see cref="DownloadSources"/>.</summary>
     public const string DownloadEpisodeSource = "kickassanime";
+
+    /// <summary>Servers episodes can be downloaded from: Sora (Japanese + English) and Noor (Arabic subtitles).</summary>
+    public static readonly IReadOnlySet<string> DownloadSources = new HashSet<string> { "kickassanime", "anime4up" };
 
     /// <summary>Downloaded episodes and chapters. Kept when the app is uninstalled, like the library.</summary>
     public static string DownloadsFolder { get; } = Path.Combine(DataFolder, "downloads");
@@ -54,6 +57,8 @@ public static class AppServices
         {
             new KickAssAnimeSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
             new AnimeParadiseSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
+            // Noor: Anime4up's own servers, Japanese with Arabic subtitles, plain HLS.
+            new Anime4upSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IMatchCache>()),
             // 3ellwa plays in its own web player (see PlayerPage.Embed), used when the native ones can't.
             // The website's other web players aren't here: Rem showed scam ads over the episode (Dec 2,
             // 2026) and the rest refuse to run sandboxed, so they can't be kept ad-free.
@@ -71,8 +76,8 @@ public static class AppServices
             return new DownloadManager(sp.GetRequiredService<DownloadFolder>(), new EpisodeDownloader(http), new ChapterDownloader(http),
                 episodeStream: (record, ct) =>
                 {
-                    // Episodes are only downloaded from Sora: one stream with both languages, no web player.
-                    var source = sources.For(Site.Animee).FirstOrDefault(s => s.Id == DownloadEpisodeSource && s.Id == record.SourceId)
+                    // Episodes are downloaded only from the servers that send plain video (no web player).
+                    var source = sources.For(Site.Animee).FirstOrDefault(s => s.Id == record.SourceId && DownloadSources.Contains(s.Id))
                         ?? throw new PlaybackException("Episodes can't be downloaded from this server.");
                     var match = record.Match?.ToAnimeTitle() ?? throw new PlaybackException("This download is missing its title details. Delete it and download again.");
                     return source.GetStreamAsync(match, record.Number, dub: false, ct);
