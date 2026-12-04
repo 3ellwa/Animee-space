@@ -28,8 +28,12 @@ public sealed partial class DownloadFolder(string root)
     {
         var found = new List<DownloadRecord>();
         if (!Directory.Exists(Root)) return found;
-        foreach (var file in Directory.EnumerateFiles(Root, RecordFile, new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true }))
-            if (Read(Path.GetDirectoryName(file)!) is { } record) found.Add(record);
+        // {site}\{title}\{ep-n}: three levels of folders, never the thousands of pieces inside.
+        var options = new EnumerationOptions { IgnoreInaccessible = true };
+        foreach (var site in SiteInfo.All.Select(s => Path.Combine(Root, s.Name)).Where(Directory.Exists))
+            foreach (var title in Directory.EnumerateDirectories(site, "*", options))
+                foreach (var item in Directory.EnumerateDirectories(title, "*", options))
+                    if (Read(item) is { } record) found.Add(record);
         return [.. found.OrderByDescending(r => r.Added)];
     }
 

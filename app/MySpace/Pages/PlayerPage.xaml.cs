@@ -230,7 +230,8 @@ public sealed partial class PlayerPage : Page
     private IEnumerable<IEpisodeSource> Order()
     {
         var list = Available(_dub).ToList();
-        if (!_dub && ((_account.Prefs ?? 0) & 8) != 0) list = [.. list.OrderBy(s => s.Id == "animeparadise" ? 0 : 1)];
+        // The downloaded copy always comes first.
+        if (!_dub && ((_account.Prefs ?? 0) & 8) != 0) list = [.. list.OrderBy(s => s is DownloadedSource ? 0 : s.Id == "animeparadise" ? 1 : 2)];
         return list;
     }
 
@@ -724,7 +725,8 @@ public sealed partial class PlayerPage : Page
 
     private void RememberBandwidth()
     {
-        if (_adaptive is not { InboundBitsPerSecond: > 0 } a) return;
+        // Reading a download from disk says nothing about the connection.
+        if (_adaptive is not { InboundBitsPerSecond: > 0 } a || _source is DownloadedSource) return;
         var now = (double)a.InboundBitsPerSecond;
         _settings.Bandwidth = _settings.Bandwidth > 0 ? _settings.Bandwidth * 0.6 + now * 0.4 : now;
         SaveSettingsSoon();

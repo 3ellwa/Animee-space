@@ -25,6 +25,9 @@ public static class AppServices
     public static string DataFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySpace");
 
+    /// <summary>The only server episodes are downloaded from (Sora).</summary>
+    public const string DownloadEpisodeSource = "kickassanime";
+
     /// <summary>Downloaded episodes and chapters. Kept when the app is uninstalled, like the library.</summary>
     public static string DownloadsFolder { get; } = Path.Combine(DataFolder, "downloads");
 
@@ -60,8 +63,24 @@ public static class AppServices
             cinemee: SiteEmbedSource.Cinemee(sp.GetRequiredService<SiteClients>()[Site.Cinemee]),
             downloaded: new DownloadedSource(sp.GetRequiredService<DownloadFolder>(), Site.Animee)));
         services.AddSingleton(_ => new DownloadFolder(DownloadsFolder));
-        services.AddSingleton(sp => new DownloadManager(sp.GetRequiredService<DownloadFolder>(), CreateDownloadClient(),
-            sp.GetRequiredService<PlaybackSources>(), sp.GetRequiredService<SiteClients>()));
+        services.AddSingleton(sp =>
+        {
+            var http = CreateDownloadClient();
+            var sources = sp.GetRequiredService<PlaybackSources>();
+            var sites = sp.GetRequiredService<SiteClients>();
+            return new DownloadManager(sp.GetRequiredService<DownloadFolder>(), new EpisodeDownloader(http), new ChapterDownloader(http),
+                episodeStream: (record, ct) =>
+                {
+                    // Episodes are only downloaded from Sora: one stream with both languages, no web player.
+                    var source = sources.For(Site.Animee).FirstOrDefault(s => s.Id == DownloadEpisodeSource && s.Id == record.SourceId)
+                        ?? throw new PlaybackException("Episodes can't be downloaded from this server.");
+                    var match = record.Match?.ToAnimeTitle() ?? throw new PlaybackException("This download is missing its title details. Delete it and download again.");
+                    return source.GetStreamAsync(match, record.Number, dub: false, ct);
+                },
+                chapterPages: async (record, fresh, ct) =>
+                    (await sites[Site.Mangee].GetChapterPagesAsync($"{record.TitleId}:{record.Number}", record.FullQuality, fresh, ct)).Value.Pages,
+                log: (message, error) => { if (error is null) Log.Info(message); else Log.Warn(message, error); });
+        });
         services.AddSingleton(sp => new LibraryService(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         services.AddSingleton(sp => new AccountService(
             sp.GetRequiredService<AccountClient>(), sp.GetRequiredService<ISessionTokenStore>(),
@@ -74,9 +93,13 @@ public static class AppServices
         Provider = services.BuildServiceProvider();
         await Get<DesktopSettings>().LoadAsync();
 
-        // Downloads interrupted when the app last closed carry on.
-        try { Get<DownloadManager>().Start(); }
-        catch (Exception error) { Log.Error("downloads didn't start", error); }
+        // Downloads interrupted when the app last closed carry on (read from disk off the UI thread).
+        var downloads = Get<DownloadManager>();
+        _ = Task.Run(() =>
+        {
+            try { downloads.Start(); }
+            catch (Exception error) { Log.Error("downloads didn't start", error); }
+        });
 
         // The saved session is checked in the background; the library works meanwhile.
         var account = Get<AccountService>();

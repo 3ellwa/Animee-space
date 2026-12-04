@@ -304,6 +304,143 @@ public sealed class DownloadTests : IDisposable
         Assert.Null(ChapterDownloader.ImageExtension("<html>"u8));
     }
 
+    // ---------- the queue ----------
+
+    /// <summary>A video host whose pieces wait for <see cref="Release"/> (to catch a download mid-way).</summary>
+    private sealed class SlowHost : HttpMessageHandler
+    {
+        private readonly Host _inner = new();
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource FirstPiece { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Release() => _gate.TrySetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(".jpg", StringComparison.Ordinal))
+            {
+                FirstPiece.TrySetResult();
+                await _gate.Task.WaitAsync(ct);
+            }
+            return await new HttpMessageInvoker(_inner).SendAsync(request, ct);
+        }
+    }
+
+    private DownloadManager Manager(HttpMessageHandler host, Func<DownloadRecord, CancellationToken, Task<PlaybackStream>>? stream = null)
+    {
+        var http = new HttpClient(host);
+        return new DownloadManager(new DownloadFolder(_root),
+            new EpisodeDownloader(http) { Backoff = _ => TimeSpan.Zero }, new ChapterDownloader(http) { Backoff = _ => TimeSpan.Zero },
+            stream ?? ((_, _) => Task.FromResult(Stream())),
+            (_, _, _) => Task.FromResult<IReadOnlyList<string>>([]))
+        { EpisodeFreeSpace = 0, ChapterFreeSpace = 0 };
+    }
+
+    private static readonly MySpace.Core.Models.Title Frieren = new() { Id = "52991", Name = "Frieren", Cover = "https://img.example/f.jpg" };
+    private static readonly AnimeTitle FrierenMatch = new("52991", ["Frieren"], 2023, "TV", 28, true);
+
+    private static async Task Within(Func<bool> condition)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!condition()) await Task.Delay(10, limit.Token);
+    }
+
+    [Fact]
+    public async Task The_queue_downloads_and_the_next_start_finds_it_done()
+    {
+        var manager = Manager(new Host());
+        manager.Start();
+        manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var done = manager.Find(Site.Animee, "52991", DownloadKind.Episode, 1)!;
+        Assert.Equal(DownloadState.Done, done.State);
+        Assert.Equal(9, done.PartsDone);
+        Assert.Equal("Frieren", done.TitleName);
+
+        var again = Manager(new Host());
+        again.Start();
+        var found = Assert.Single(again.Items);
+        Assert.Equal(DownloadState.Done, found.State);
+        Assert.Equal(["jpn", "eng"], found.AudioLanguages);
+        Assert.Equal("Frieren", found.Match!.Names.Single());
+    }
+
+    [Fact]
+    public async Task Pause_stops_a_download_and_resume_finishes_it()
+    {
+        var host = new SlowHost();
+        var manager = Manager(host);
+        manager.Start();
+        var record = manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        await host.FirstPiece.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        manager.Pause(record);
+        await Within(() => manager.Find(Site.Animee, "52991", DownloadKind.Episode, 1)!.State == DownloadState.Paused);
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(DownloadState.Paused, new DownloadFolder(_root).Find(Site.Animee, "52991", DownloadKind.Episode, 1)!.State);
+
+        host.Release();
+        manager.Resume(record);
+        await Within(() => manager.Find(Site.Animee, "52991", DownloadKind.Episode, 1)!.State == DownloadState.Done);
+    }
+
+    [Fact]
+    public async Task Deleting_while_downloading_stops_it_and_removes_the_files()
+    {
+        var host = new SlowHost();
+        var manager = Manager(host);
+        manager.Start();
+        var record = manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        manager.AddEpisode(Frieren, FrierenMatch, 2, "Episode 2", 720, "kickassanime");
+        await host.FirstPiece.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await manager.DeleteAsync(record).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(Directory.Exists(record.Folder));
+        Assert.Null(manager.Find(Site.Animee, "52991", DownloadKind.Episode, 1));
+        host.Release();
+        await Within(() => manager.Find(Site.Animee, "52991", DownloadKind.Episode, 2)?.State == DownloadState.Done);
+        Assert.False(Directory.Exists(record.Folder)); // not brought back by the stopped download
+    }
+
+    [Fact]
+    public async Task An_interrupted_download_carries_on_at_the_next_start()
+    {
+        var folder = new DownloadFolder(_root);
+        var record = NewRecord(folder);
+        record.State = DownloadState.Downloading;
+        record.SourceId = "kickassanime";
+        record.Match = SavedTitle.From(FrierenMatch);
+        folder.Save(record);
+
+        var manager = Manager(new Host());
+        manager.Start();
+
+        await Within(() => manager.Find(Site.Animee, "52991", DownloadKind.Episode, 1)?.State == DownloadState.Done);
+    }
+
+    [Fact]
+    public async Task A_failed_download_says_why()
+    {
+        var manager = Manager(new Host(), (_, _) => throw new PlaybackException("Episode 1 isn't available here yet."));
+        manager.Start();
+        manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var failed = manager.Find(Site.Animee, "52991", DownloadKind.Episode, 1)!;
+        Assert.Equal(DownloadState.Failed, failed.State);
+        Assert.Equal("Episode 1 isn't available here yet.", failed.Error);
+    }
+
+    [Fact]
+    public void Discontinuities_survive_the_local_copy()
+    {
+        var media = HlsPlaylist.ParseMedia("#EXTM3U\n#EXTINF:6,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:6,\nb.ts\n", Manifest);
+        Assert.True(media.Segments[1].Discontinuity);
+        var local = HlsPlaylist.WriteMedia(media, i => $"video/{i:D4}.ts");
+        Assert.Contains("#EXT-X-DISCONTINUITY\n#EXTINF:6,\nvideo/0001.ts", local);
+    }
+
     private sealed class SyncProgress(Action<DownloadProgress> report) : IProgress<DownloadProgress>
     {
         public void Report(DownloadProgress value) => report(value);

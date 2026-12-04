@@ -92,8 +92,23 @@ public sealed class ChapterDownloader(HttpClient http)
         limit.CancelAfter(StallTimeout);
         using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"HTTP {(int)response.StatusCode}", null, response.StatusCode);
-        if (response.Content.Headers.ContentLength > 40L * 1024 * 1024) throw new InvalidDataException("page too large");
-        var bytes = await response.Content.ReadAsByteArrayAsync(limit.Token).ConfigureAwait(false);
+        const long MaxPage = 40L * 1024 * 1024;
+        if (response.Content.Headers.ContentLength > MaxPage) throw new InvalidDataException("page too large");
+        // Read as it arrives; only a stall (nothing for StallTimeout) gives up, not a slow line.
+        using var memory = new MemoryStream();
+        await using (var body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false))
+        {
+            var buffer = new byte[65536];
+            while (true)
+            {
+                limit.CancelAfter(StallTimeout);
+                var read = await body.ReadAsync(buffer, limit.Token).ConfigureAwait(false);
+                if (read == 0) break;
+                memory.Write(buffer, 0, read);
+                if (memory.Length > MaxPage) throw new InvalidDataException("page too large");
+            }
+        }
+        var bytes = memory.ToArray();
         var ext = ImageExtension(bytes) ?? throw new InvalidDataException("not an image");
         var name = $"{index + 1:D3}{ext}";
         var file = Path.Combine(folder, name);

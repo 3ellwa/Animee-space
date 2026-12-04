@@ -13,8 +13,8 @@ public sealed record HlsAudioRendition(Uri Uri, string Group, string Name, strin
 /// <summary>A master playlist: the qualities and the separate audio languages.</summary>
 public sealed record HlsMaster(IReadOnlyList<HlsStreamVariant> Variants, IReadOnlyList<HlsAudioRendition> Audio);
 
-/// <summary>One piece of a media playlist.</summary>
-public sealed record HlsSegment(Uri Uri, double Duration);
+/// <summary>One piece of a media playlist. <paramref name="Discontinuity"/>: the stream's timing restarts here.</summary>
+public sealed record HlsSegment(Uri Uri, double Duration, bool Discontinuity = false);
 
 /// <summary>A media playlist: its pieces in order.</summary>
 public sealed record HlsMedia(IReadOnlyList<HlsSegment> Segments, double TargetDuration);
@@ -68,8 +68,10 @@ public static partial class HlsPlaylist
         var segments = new List<HlsSegment>();
         double target = 0;
         double? duration = null;
+        var discontinuity = false;
         foreach (var line in Lines(text))
         {
+            if (line == "#EXT-X-DISCONTINUITY") { discontinuity = true; continue; }
             if (line.StartsWith("#EXT-X-KEY:", StringComparison.Ordinal))
             {
                 if (!string.Equals(Attributes(line).GetValueOrDefault("METHOD"), "NONE", StringComparison.Ordinal))
@@ -86,8 +88,9 @@ public static partial class HlsPlaylist
             }
             else if (!line.StartsWith('#'))
             {
-                if (Resolve(baseUri, line) is { } uri) segments.Add(new HlsSegment(uri, duration ?? 0));
+                if (Resolve(baseUri, line) is { } uri) segments.Add(new HlsSegment(uri, duration ?? 0, discontinuity));
                 duration = null;
+                discontinuity = false;
             }
         }
         if (segments.Count == 0) throw new FormatException("This episode's playlist has no video pieces.");
@@ -103,6 +106,7 @@ public static partial class HlsPlaylist
         text.Append("#EXT-X-TARGETDURATION:").Append(((int)Math.Ceiling(media.TargetDuration)).ToString(CultureInfo.InvariantCulture)).Append('\n');
         for (var i = 0; i < media.Segments.Count; i++)
         {
+            if (media.Segments[i].Discontinuity) text.Append("#EXT-X-DISCONTINUITY\n");
             text.Append("#EXTINF:").Append(media.Segments[i].Duration.ToString("0.######", CultureInfo.InvariantCulture)).Append(",\n");
             text.Append(pieceName(i)).Append('\n');
         }

@@ -90,7 +90,7 @@ public sealed partial class PlayerPage
         var maxHeight = _settings.Quality is { } q ? Math.Min(q, 1080) : 720;
         var episodes = new[] { _episode }.Concat(UpcomingEpisodes()).Take(count).ToList();
         foreach (var n in episodes)
-            _downloads.AddEpisode(_title, _match, n, $"Episode {n}", maxHeight);
+            _downloads.AddEpisode(_title, _match, n, $"Episode {n}", maxHeight, AppServices.DownloadEpisodeSource);
         UpdateDownloadButton();
         ShowNote(episodes.Count == 1
             ? $"Downloading episode {_episode} ({maxHeight}p). It keeps going while you browse; see All downloads."

@@ -1,29 +1,26 @@
 using MySpace.Core.Api;
-using MySpace.Core.Downloads;
 using MySpace.Core.Models;
 using MySpace.Core.Playback;
 using MySpace.Core.Sites;
 
-namespace MySpace.Services;
+namespace MySpace.Core.Downloads;
 
 /// <summary>
-/// The download queue: episodes (from Sora only) and manga chapters, one at a time, in the order
-/// they were added. Lives for the whole app, so downloads go on while you browse or while my space
-/// sits in the tray. What was downloading when the app closed carries on at the next start.
-/// Events come from background threads; pages move them to the UI thread themselves.
+/// The download queue: episodes and manga chapters, one at a time, in the order they were added.
+/// Lives for the whole app, so downloads go on while you browse or while my space sits in the tray.
+/// What was downloading when the app closed carries on at the next start. Events come from
+/// background threads; pages move them to the UI thread themselves.
 /// </summary>
 public sealed class DownloadManager
 {
-    /// <summary>The only server episodes are downloaded from.</summary>
-    public const string EpisodeSourceId = "kickassanime";
     private static readonly TimeSpan ProgressEvery = TimeSpan.FromMilliseconds(300);
-    private const long MinimumFreeSpace = 1L * 1024 * 1024 * 1024;
 
     private readonly DownloadFolder _folder;
     private readonly EpisodeDownloader _episodes;
     private readonly ChapterDownloader _chapters;
-    private readonly PlaybackSources _sources;
-    private readonly SiteClients _sites;
+    private readonly Func<DownloadRecord, CancellationToken, Task<PlaybackStream>> _episodeStream;
+    private readonly Func<DownloadRecord, bool, CancellationToken, Task<IReadOnlyList<string>>> _chapterPages;
+    private readonly Action<string, Exception?> _log;
     private readonly Lock _gate = new();
     private readonly List<DownloadRecord> _items = [];
     private readonly SemaphoreSlim _wake = new(0);
@@ -32,16 +29,26 @@ public sealed class DownloadManager
     private Task? _runningTask;
     private bool _started;
 
-    public DownloadManager(DownloadFolder folder, HttpClient http, PlaybackSources sources, SiteClients sites)
+    /// <param name="episodeStream">Finds the stream to save for an episode download (from its saved title).</param>
+    /// <param name="chapterPages">A chapter's page addresses; fresh=true asks for new ones.</param>
+    public DownloadManager(DownloadFolder folder, EpisodeDownloader episodes, ChapterDownloader chapters,
+        Func<DownloadRecord, CancellationToken, Task<PlaybackStream>> episodeStream,
+        Func<DownloadRecord, bool, CancellationToken, Task<IReadOnlyList<string>>> chapterPages,
+        Action<string, Exception?>? log = null)
     {
         _folder = folder;
-        _episodes = new EpisodeDownloader(http);
-        _chapters = new ChapterDownloader(http);
-        _sources = sources;
-        _sites = sites;
+        _episodes = episodes;
+        _chapters = chapters;
+        _episodeStream = episodeStream;
+        _chapterPages = chapterPages;
+        _log = log ?? ((_, _) => { });
     }
 
     public DownloadFolder Folder => _folder;
+
+    /// <summary>Free space needed before a download starts.</summary>
+    public long EpisodeFreeSpace { get; init; } = 1L << 30;
+    public long ChapterFreeSpace { get; init; } = 100L << 20;
 
     /// <summary>A download's state or progress changed (a copy of it).</summary>
     public event Action<DownloadRecord>? Changed;
@@ -63,26 +70,27 @@ public sealed class DownloadManager
     /// <summary>Reads what's on disk and starts the queue. Interrupted downloads carry on.</summary>
     public void Start()
     {
+        var onDisk = _folder.All();
         lock (_gate)
         {
             if (_started) return;
             _started = true;
-            foreach (var record in _folder.All())
+            foreach (var record in onDisk)
             {
                 if (record.State == DownloadState.Downloading) record.State = DownloadState.Queued;
-                _items.Add(record);
+                if (!_items.Any(r => r.Folder == record.Folder)) _items.Add(record);
             }
         }
+        ListChanged?.Invoke();
         _ = Task.Run(WorkAsync);
-        if (Items.Any(r => r.State == DownloadState.Queued)) _wake.Release();
     }
 
     // ---------- adding ----------
 
-    public DownloadRecord AddEpisode(Title title, AnimeTitle match, int episode, string label, int? maxHeight)
+    public DownloadRecord AddEpisode(Title title, AnimeTitle match, int episode, string label, int? maxHeight, string sourceId)
     {
         var record = NewRecord(Site.Animee, title, DownloadKind.Episode, episode, label);
-        record.SourceId = EpisodeSourceId;
+        record.SourceId = sourceId;
         record.Match = SavedTitle.From(match);
         record.MaxHeight = maxHeight;
         return Add(record);
@@ -120,7 +128,7 @@ public sealed class DownloadManager
             if (existing is not null)
             {
                 // Already there: a stopped or failed one is simply started again.
-                if (existing.State is DownloadState.Paused or DownloadState.Failed) existing.State = DownloadState.Queued;
+                if (existing.State is DownloadState.Paused or DownloadState.Failed) { existing.State = DownloadState.Queued; existing.Error = null; }
                 record = existing;
             }
             else _items.Add(record);
@@ -128,7 +136,7 @@ public sealed class DownloadManager
         }
         ListChanged?.Invoke();
         _wake.Release();
-        return record.Copy();
+        return Copy(record);
     }
 
     // ---------- controls ----------
@@ -148,32 +156,54 @@ public sealed class DownloadManager
     {
         DownloadRecord? record;
         Task? stopping = null;
+        CancellationTokenSource? cancel = null;
         lock (_gate)
         {
             record = _items.FirstOrDefault(r => r.Folder == which.Folder);
             if (record is null) return;
             _items.Remove(record);
-            if (_running == record) { _runningCts?.Cancel(); stopping = _runningTask; }
+            if (_running == record) { cancel = _runningCts; stopping = _runningTask; }
         }
-        if (stopping is not null) { try { await stopping; } catch { /* stopped */ } }
+        // Outside the lock: cancelling runs the download's endings right here, and the queue may
+        // move on to the next one before Cancel returns.
+        TryCancel(cancel);
+        if (stopping is not null) { try { await stopping.ConfigureAwait(false); } catch { /* it stopped */ } }
         try { _folder.Delete(record); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log.Warn($"downloads: couldn't delete {record.Folder}", error); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log($"downloads: couldn't delete {record.Folder}", error); }
         ListChanged?.Invoke();
     }
 
     private void Control(DownloadRecord which, Action<DownloadRecord> change)
     {
         DownloadRecord? record;
+        CancellationTokenSource? cancel = null;
         lock (_gate)
         {
             record = _items.FirstOrDefault(r => r.Folder == which.Folder);
             if (record is null) return;
             change(record);
-            if (_running == record && record.State != DownloadState.Downloading) _runningCts?.Cancel();
+            if (_running == record && record.State != DownloadState.Downloading) cancel = _runningCts;
             Save(record);
         }
-        Changed?.Invoke(record.Copy());
+        TryCancel(cancel);
+        Changed?.Invoke(Copy(record));
         _wake.Release();
+    }
+
+    private static void TryCancel(CancellationTokenSource? cancel)
+    {
+        try { cancel?.Cancel(); }
+        catch (ObjectDisposedException) { /* that download already ended */ }
+    }
+
+    /// <summary>Completes when nothing is queued or downloading (for tests).</summary>
+    public async Task IdleAsync(CancellationToken ct = default)
+    {
+        while (true)
+        {
+            lock (_gate) if (_running is null && !_items.Any(r => r.State == DownloadState.Queued)) return;
+            await Task.Delay(10, ct).ConfigureAwait(false);
+        }
     }
 
     // ---------- the queue ----------
@@ -182,32 +212,47 @@ public sealed class DownloadManager
     {
         while (true)
         {
-            DownloadRecord? next;
-            lock (_gate) next = _items.Where(r => r.State == DownloadState.Queued).OrderBy(r => r.Added).FirstOrDefault();
-            if (next is null) { await _wake.WaitAsync(); continue; }
-
-            var cts = new CancellationTokenSource();
-            lock (_gate)
+            try
             {
-                next.State = DownloadState.Downloading;
-                next.Error = null;
-                _running = next;
-                _runningCts = cts;
-                Save(next);
+                DownloadRecord? next;
+                CancellationTokenSource? cts = null;
+                Task? task = null;
+                // Picked and marked in one step, so a delete can't slip in between.
+                lock (_gate)
+                {
+                    next = _items.Where(r => r.State == DownloadState.Queued).OrderBy(r => r.Added).FirstOrDefault();
+                    if (next is not null)
+                    {
+                        cts = new CancellationTokenSource();
+                        next.State = DownloadState.Downloading;
+                        next.Error = null;
+                        _running = next;
+                        _runningCts = cts;
+                        Save(next);
+                        task = RunAsync(next, cts.Token);
+                        _runningTask = task;
+                    }
+                }
+                if (next is null) { await _wake.WaitAsync().ConfigureAwait(false); continue; }
+                Changed?.Invoke(Copy(next));
+                await task!.ConfigureAwait(false);
+                lock (_gate) { _running = null; _runningCts = null; _runningTask = null; }
+                cts!.Dispose();
             }
-            Changed?.Invoke(next.Copy());
-            var task = RunAsync(next, cts.Token);
-            lock (_gate) _runningTask = task;
-            await task;
-            lock (_gate) { _running = null; _runningCts = null; _runningTask = null; }
-            cts.Dispose();
+            catch (Exception error)
+            {
+                _log("downloads: the queue hit a problem", error);
+                lock (_gate) { _running = null; _runningCts = null; _runningTask = null; }
+                await Task.Delay(1000).ConfigureAwait(false);
+            }
         }
     }
 
     private async Task RunAsync(DownloadRecord record, CancellationToken ct)
     {
-        // The work happens on a copy; the shared record takes its results under the lock.
-        var work = record.Copy();
+        await Task.Yield(); // started under the lock: the work itself runs after it's released
+        DownloadRecord work;
+        lock (_gate) work = record.Copy();
         var lastReport = DateTime.MinValue;
         var progress = new Progress(p =>
         {
@@ -223,10 +268,16 @@ public sealed class DownloadManager
         });
         try
         {
-            if (new DriveInfo(Path.GetPathRoot(_folder.Root)!).AvailableFreeSpace < MinimumFreeSpace)
-                throw new PlaybackException("There's less than 1 GB free on this drive.");
-            if (work.Kind == DownloadKind.Episode) await RunEpisodeAsync(work, progress, ct);
-            else await RunChapterAsync(work, progress, ct);
+            var needed = work.Kind == DownloadKind.Episode ? EpisodeFreeSpace : ChapterFreeSpace;
+            if (FreeSpace() is { } free && free < needed)
+                throw new PlaybackException($"There's less than {(needed >= 1L << 30 ? $"{needed >> 30} GB" : $"{needed >> 20} MB")} free on this drive.");
+            if (work.Kind == DownloadKind.Episode)
+            {
+                var stream = await _episodeStream(work, ct).ConfigureAwait(false);
+                if (stream.Embed is not null) throw new PlaybackException("This episode can't be downloaded.");
+                await _episodes.RunAsync(stream, work, progress, ct).ConfigureAwait(false);
+            }
+            else await _chapters.RunAsync((fresh, token) => _chapterPages(work, fresh, token), work, progress, ct).ConfigureAwait(false);
             lock (_gate)
             {
                 CopyResults(work, record);
@@ -234,7 +285,7 @@ public sealed class DownloadManager
                 record.Finished = DateTimeOffset.UtcNow;
                 if (_items.Contains(record)) Save(record);
             }
-            Log.Info($"downloads: {record.Site} {record.TitleId} {record.Kind} {record.Number} done ({record.Bytes / 1048576} MB)");
+            _log($"downloads: {record.Site} {record.TitleId} {record.Kind} {record.Number} done ({record.Bytes >> 20} MB)", null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -252,7 +303,7 @@ public sealed class DownloadManager
                 IOException => "The file couldn't be saved: " + error.Message,
                 _ => "Something went wrong.",
             };
-            Log.Warn($"downloads: {record.Site} {record.TitleId} {record.Kind} {record.Number} failed", error);
+            _log($"downloads: {record.Site} {record.TitleId} {record.Kind} {record.Number} failed", error);
             lock (_gate)
             {
                 record.State = DownloadState.Failed;
@@ -263,22 +314,10 @@ public sealed class DownloadManager
         Changed?.Invoke(Copy(record));
     }
 
-    private async Task RunEpisodeAsync(DownloadRecord work, IProgress<DownloadProgress> progress, CancellationToken ct)
+    private long? FreeSpace()
     {
-        var source = _sources.For(Site.Animee).FirstOrDefault(s => s.Id == EpisodeSourceId)
-            ?? throw new PlaybackException("Episodes can't be downloaded right now.");
-        var match = work.Match?.ToAnimeTitle() ?? throw new PlaybackException("This download is missing its title details. Delete it and download again.");
-        var stream = await source.GetStreamAsync(match, work.Number, dub: false, ct);
-        if (stream.Embed is not null) throw new PlaybackException("This episode can't be downloaded.");
-        await _episodes.RunAsync(stream, work, progress, ct);
-    }
-
-    private async Task RunChapterAsync(DownloadRecord work, IProgress<DownloadProgress> progress, CancellationToken ct)
-    {
-        var site = _sites[Site.Mangee];
-        async Task<IReadOnlyList<string>> Pages(bool fresh, CancellationToken token)
-            => (await site.GetChapterPagesAsync($"{work.TitleId}:{work.Number}", work.FullQuality, fresh, token)).Value.Pages;
-        await _chapters.RunAsync(Pages, work, progress, ct);
+        try { return new DriveInfo(Path.GetPathRoot(_folder.Root)!).AvailableFreeSpace; }
+        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
     private static void CopyResults(DownloadRecord from, DownloadRecord to)
@@ -302,7 +341,7 @@ public sealed class DownloadManager
     private void Save(DownloadRecord record)
     {
         try { _folder.Save(record); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log.Warn($"downloads: couldn't save {record.Folder}", error); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log($"downloads: couldn't save {record.Folder}", error); }
     }
 
     /// <summary>Reports straight away on the thread that reports (System.Progress posts to a context).</summary>
