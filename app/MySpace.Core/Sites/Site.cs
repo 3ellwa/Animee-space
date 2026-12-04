@@ -19,6 +19,9 @@ public sealed record SiteInfo(Site Site, string Name, string Label, Uri Host, st
         _ => throw new ArgumentOutOfRangeException(nameof(site)),
     };
 
+    /// <summary>The site whose <see cref="Name"/> this is ("animee"), or null.</summary>
+    public static SiteInfo? TryParse(string? name) => All.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.Ordinal));
+
     /// <summary>Manga is read, everything else is watched.</summary>
     public bool IsReading => Site == Site.Mangee;
 

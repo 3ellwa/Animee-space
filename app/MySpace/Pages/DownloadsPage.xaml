@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="MySpace.Pages.DownloadsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel MaxWidth="980" Padding="{StaticResource PagePadding}" HorizontalAlignment="Left" Spacing="20">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource PageTitleStyle}" Text="Downloads" />
+                    <TextBlock x:Name="Summary" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" VerticalAlignment="Bottom" Click="OnOpenFolder" Content="Open folder" />
+            </Grid>
+
+            <StackPanel x:Name="EmptyPanel" Padding="0,40" Spacing="8" Visibility="Collapsed">
+                <TextBlock FontSize="18" Text="Nothing downloaded yet" />
+                <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap">
+                    Anime: open an episode and use the download button at the top of the player. Manga: use the download button in the reader. Downloads keep going while you browse or while my space is in the tray, and play without a connection.
+                </TextBlock>
+            </StackPanel>
+
+            <StackPanel x:Name="List" Spacing="8" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

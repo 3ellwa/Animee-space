@@ -274,6 +274,26 @@
                     </StackPanel>
                 </Button>
             </Border>
+            <!--  Downloads (anime only): saved from Sora to watch without a connection.  -->
+            <Border x:Name="DownloadPill" VerticalAlignment="Center" Style="{StaticResource GlassPill}" Visibility="Collapsed">
+                <Button
+                    x:Name="DownloadButton"
+                    Height="36"
+                    Padding="12,0"
+                    AutomationProperties.Name="Download"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="18"
+                    ToolTipService.ToolTip="Download to watch offline">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="DownloadIcon" FontSize="14" Foreground="White" Glyph="&#xE896;" />
+                        <TextBlock x:Name="DownloadText" VerticalAlignment="Center" FontSize="13" Foreground="White" Visibility="Collapsed" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="DownloadMenu" Placement="BottomEdgeAlignedRight" Opening="OnDownloadMenuOpening" />
+                    </Button.Flyout>
+                </Button>
+            </Border>
             <Border VerticalAlignment="Center" Style="{StaticResource GlassPill}">
                 <StackPanel Orientation="Horizontal">
                     <Button x:Name="PrevButton" AutomationProperties.Name="Previous episode" Click="OnPrevious" Style="{StaticResource GlassIconButton}" ToolTipService.ToolTip="Previous episode (P)">

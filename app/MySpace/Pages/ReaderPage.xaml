@@ -37,6 +37,15 @@
                 </Button>
                 <Button x:Name="ModeButton" Click="OnMode" ToolTipService.ToolTip="One long column, or one page at a time (M)" />
                 <Button x:Name="QualityButton" Click="OnQuality" ToolTipService.ToolTip="Smaller images load faster and use less data" />
+                <Button x:Name="DownloadButton" AutomationProperties.Name="Download" ToolTipService.ToolTip="Download to read offline">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="DownloadIcon" FontSize="14" Glyph="&#xE896;" />
+                        <TextBlock x:Name="DownloadText" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="DownloadMenu" Placement="BottomEdgeAlignedRight" Opening="OnDownloadMenuOpening" />
+                    </Button.Flyout>
+                </Button>
             </StackPanel>
         </Grid>
 

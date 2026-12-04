@@ -214,6 +214,7 @@ public sealed partial class MainWindow : Window
             case "cinemee": Navigation.GoSection(typeof(BrowsePage), Site.Cinemee); break;
             case "mangee": Navigation.GoSection(typeof(BrowsePage), Site.Mangee); break;
             case "schedule": Navigation.GoSection(typeof(SchedulePage)); break;
+            case "downloads": Navigation.GoSection(typeof(DownloadsPage)); break;
         }
     }
 
@@ -228,6 +229,7 @@ public sealed partial class MainWindow : Window
             // The page reads its site in OnNavigatedTo, after this runs: go by the argument.
             BrowsePage => (parameter is Site site ? site : Site.Animee).ToString().ToLowerInvariant(),
             SchedulePage => "schedule",
+            DownloadsPage => "downloads",
             _ => null,
         };
         // Discord: "Browsing animee" on every page but the player and reader (they say what plays).

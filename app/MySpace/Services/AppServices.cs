@@ -5,6 +5,7 @@ using MySpace.Core.Api;
 using MySpace.Core.Library;
 using MySpace.Core.Playback;
 using MySpace.Core.Data;
+using MySpace.Core.Downloads;
 using MySpace.Core.Search;
 using MySpace.Core.Sites;
 
@@ -23,6 +24,9 @@ public static class AppServices
     /// <summary>%LOCALAPPDATA%\MySpace: database, logs. Never the install folder (updates replace it).</summary>
     public static string DataFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MySpace");
+
+    /// <summary>Downloaded episodes and chapters. Kept when the app is uninstalled, like the library.</summary>
+    public static string DownloadsFolder { get; } = Path.Combine(DataFolder, "downloads");
 
     public static async Task InitializeAsync()
     {
@@ -53,7 +57,11 @@ public static class AppServices
             new AniEmbedSource(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<AniListIds>()),
         },
             // cinemee: its own servers' web players, as the site resolves them.
-            cinemee: SiteEmbedSource.Cinemee(sp.GetRequiredService<SiteClients>()[Site.Cinemee])));
+            cinemee: SiteEmbedSource.Cinemee(sp.GetRequiredService<SiteClients>()[Site.Cinemee]),
+            downloaded: new DownloadedSource(sp.GetRequiredService<DownloadFolder>(), Site.Animee)));
+        services.AddSingleton(_ => new DownloadFolder(DownloadsFolder));
+        services.AddSingleton(sp => new DownloadManager(sp.GetRequiredService<DownloadFolder>(), CreateDownloadClient(),
+            sp.GetRequiredService<PlaybackSources>(), sp.GetRequiredService<SiteClients>()));
         services.AddSingleton(sp => new LibraryService(sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         services.AddSingleton(sp => new AccountService(
             sp.GetRequiredService<AccountClient>(), sp.GetRequiredService<ISessionTokenStore>(),
@@ -65,6 +73,10 @@ public static class AppServices
         services.AddSingleton(sp => new EpisodeAlerts(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
         Provider = services.BuildServiceProvider();
         await Get<DesktopSettings>().LoadAsync();
+
+        // Downloads interrupted when the app last closed carry on.
+        try { Get<DownloadManager>().Start(); }
+        catch (Exception error) { Log.Error("downloads didn't start", error); }
 
         // The saved session is checked in the background; the library works meanwhile.
         var account = Get<AccountService>();
@@ -84,6 +96,24 @@ public static class AppServices
             try { await Get<ResponseCache>().PruneAsync(); }
             catch (Exception error) { Log.Warn("cache prune failed", error); }
         });
+    }
+
+    /// <summary>
+    /// For downloads: no overall time limit (a 1080p piece on a slow line takes a while); the
+    /// downloaders give up on a piece only when nothing arrives for a while.
+    /// </summary>
+    private static HttpClient CreateDownloadClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            ConnectTimeout = TimeSpan.FromSeconds(15),
+            UseCookies = false,
+        };
+        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"MySpace/{AppInfo.Version} (Windows)");
+        return http;
     }
 
     private static HttpClient CreateHttpClient()

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using MySpace.Core.Account;
 using MySpace.Core.Api;
+using MySpace.Core.Downloads;
 using MySpace.Core.Library;
 using MySpace.Core.Models;
 using MySpace.Core.Presence;
@@ -28,6 +29,8 @@ public sealed partial class ReaderPage : Page
     private readonly AccountService _account = AppServices.Get<AccountService>();
     private readonly DispatcherQueueTimer _saveTimer;
     private readonly Presence _presence = AppServices.Get<Presence>();
+    private readonly DownloadManager _downloads = AppServices.Get<DownloadManager>();
+    private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
 
     private PlayRequest _request = null!;
     private SiteApiClient _site = null!;
@@ -40,6 +43,8 @@ public sealed partial class ReaderPage : Page
     private bool _fullQuality;
     private bool _retried;
     private CancellationTokenSource? _loading;
+    /// <summary>Set while the open chapter is read from its download (pages are file paths then).</summary>
+    private DownloadRecord? _local;
 
     public ReaderPage()
     {
@@ -60,6 +65,8 @@ public sealed partial class ReaderPage : Page
         _scrollMode = await _store.GetValueAsync("reader.mode") != "pages";
         _fullQuality = await _store.GetValueAsync("reader.quality") == "data";
         UpdateButtons();
+        _downloads.Changed += OnDownloadChanged;
+        _downloads.ListChanged += OnDownloadListChanged;
         await StartAsync();
     }
 
@@ -67,6 +74,8 @@ public sealed partial class ReaderPage : Page
     {
         base.OnNavigatingFrom(e);
         _loading?.Cancel();
+        _downloads.Changed -= OnDownloadChanged;
+        _downloads.ListChanged -= OnDownloadListChanged;
         if (_saveTimer.IsRunning) { _saveTimer.Stop(); await SaveAsync(); }
         _ = _account.FlushAsync();
         _presence.Browsing(Site.Mangee);
@@ -80,6 +89,15 @@ public sealed partial class ReaderPage : Page
             _title = (await _site.GetTitleAsync(_request.Id)).Value;
             TitleText.Text = _title.DisplayName;
             _chapters = (await _site.GetEpisodesAsync(_request.Id)).Value.Episodes.Where(c => c.Number > 0).OrderBy(c => c.Number).ToList();
+        }
+        catch (ApiException error) when (DownloadedChapters() is { Count: > 0 } saved)
+        {
+            // Offline and never opened here: the downloaded chapters are enough to read.
+            Log.Info($"reader: title unavailable ({error.Message}); reading downloads");
+            var first = saved[0];
+            _title = new Title { Id = first.TitleId, Name = first.TitleName, Cover = first.Cover, Format = first.Format, Year = first.Year };
+            TitleText.Text = _title.DisplayName;
+            _chapters = [.. saved.Select(r => new Episode { Id = $"{r.TitleId}:{r.Number}", Number = r.Number, Label = r.Label })];
         }
         catch (ApiException error)
         {
@@ -107,8 +125,10 @@ public sealed partial class ReaderPage : Page
         if (_saveTimer.IsRunning) { _saveTimer.Stop(); await SaveAsync(); }
         _current = chapter;
         _retried = false;
-        ChapterText.Text = Credit(chapter);
+        _local = _downloads.Folder.FindDone(Site.Mangee, _request.Id, DownloadKind.Chapter, chapter.Number);
+        ChapterText.Text = _local is { Credit: { } savedCredit } && chapter.Groups.Count == 0 ? savedCredit : Credit(chapter);
         UpdateButtons();
+        UpdateDownloadButton();
         ShowStatus($"Loading {chapter.ShortLabel}…", busy: true);
         Scroller.Visibility = PagesView.Visibility = Visibility.Collapsed;
         try
@@ -132,7 +152,44 @@ public sealed partial class ReaderPage : Page
     }
 
     private async Task<List<string>> LoadPagesAsync(bool fresh, CancellationToken ct)
-        => (await _site.GetChapterPagesAsync($"{_request.Id}:{_current!.Number}", _fullQuality, fresh, ct)).Value.Pages;
+    {
+        // A downloaded chapter is read from disk.
+        if (_local is { } saved && !fresh)
+        {
+            var files = saved.Pages.Select(p => _downloads.Folder.FileIn(saved, p)).OfType<string>().Where(File.Exists).ToList();
+            if (files.Count == saved.Pages.Count && files.Count > 0) return files;
+            Log.Warn($"reader: chapter {saved.Number}'s download is missing pages; loading it online");
+            _local = null;
+        }
+        return (await _site.GetChapterPagesAsync($"{_request.Id}:{_current!.Number}", _fullQuality, fresh, ct)).Value.Pages;
+    }
+
+    /// <summary>This title's downloaded chapters, by number.</summary>
+    private List<DownloadRecord> DownloadedChapters()
+        => [.. _downloads.Items.Where(r => r.IsDone && r.Kind == DownloadKind.Chapter && r.Site == SiteInfo.Of(Site.Mangee).Name && r.TitleId == _request.Id).OrderBy(r => r.Number)];
+
+    /// <summary>A page image, from the web or (downloaded) from a file.</summary>
+    private static BitmapImage PageSource(string page, Image? target = null)
+    {
+        if (!Path.IsPathRooted(page)) return new BitmapImage(new Uri(page));
+        var image = new BitmapImage();
+        _ = LoadFileAsync(image, page, target);
+        return image;
+    }
+
+    private static async Task LoadFileAsync(BitmapImage image, string file, Image? target)
+    {
+        try
+        {
+            using var stream = File.OpenRead(file).AsRandomAccessStream();
+            await image.SetSourceAsync(stream);
+            if (target is not null) target.MinHeight = 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            Log.Warn($"reader: downloaded page {Path.GetFileName(file)} didn't open", error);
+        }
+    }
 
     private Episode? Neighbour(int step)
     {
@@ -161,7 +218,8 @@ public sealed partial class ReaderPage : Page
             Strip.Children.Clear();
             for (var i = 0; i < _pages.Count; i++)
             {
-                var image = new Image { Source = new BitmapImage(new Uri(_pages[i])), Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, Tag = i, MinHeight = 200 };
+                var image = new Image { Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, Tag = i, MinHeight = 200 };
+                image.Source = PageSource(_pages[i], image);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, $"Page {i + 1}");
                 image.ImageFailed += OnImageFailed;
                 // Once a page has its real height, the reserved space goes.
@@ -204,11 +262,11 @@ public sealed partial class ReaderPage : Page
 
     private void ShowPage()
     {
-        PageImage.Source = new BitmapImage(new Uri(_pages[_page]));
+        PageImage.Source = PageSource(_pages[_page]);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PageImage, $"Page {_page + 1}");
         // Load the next two now so turning is instant.
         foreach (var n in new[] { _page + 1, _page + 2 })
-            if (n < _pages.Count) _ = new BitmapImage(new Uri(_pages[n])) { CreateOptions = BitmapCreateOptions.None };
+            if (n < _pages.Count && !Path.IsPathRooted(_pages[n])) _ = new BitmapImage(new Uri(_pages[n])) { CreateOptions = BitmapCreateOptions.None };
         UpdatePageText();
         SaveSoon();
     }
@@ -282,7 +340,7 @@ public sealed partial class ReaderPage : Page
     private async void OnImageFailed(object sender, ExceptionRoutedEventArgs e)
     {
         // The page server's address expired: fresh addresses once, keeping your place.
-        if (_retried || _current is null) return;
+        if (_retried || _current is null || _local is not null) return;
         _retried = true;
         Log.Info($"reader: a page didn't load ({e.ErrorMessage}); asking for fresh addresses");
         try

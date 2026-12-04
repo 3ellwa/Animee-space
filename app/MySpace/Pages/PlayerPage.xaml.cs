@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Shapes;
 using MySpace.Core.Account;
 using MySpace.Core.Api;
+using MySpace.Core.Downloads;
 using MySpace.Core.Library;
 using MySpace.Core.Models;
 using MySpace.Core.Playback;
@@ -45,6 +46,7 @@ public sealed partial class PlayerPage : Page
     private readonly LibraryService _library = AppServices.Get<LibraryService>();
     private readonly AccountService _account = AppServices.Get<AccountService>();
     private readonly PlayerSettings _settings = AppServices.Get<PlayerSettings>();
+    private readonly DownloadManager _downloads = AppServices.Get<DownloadManager>();
     private IReadOnlyList<IEpisodeSource> _sources = [];
     private Dictionary<int, string> _episodeLabels = [];
     private Dictionary<int, Episode> _episodeInfo = [];
@@ -148,6 +150,9 @@ public sealed partial class PlayerPage : Page
         _request = request;
         _episode = request.Episode;
         _sources = AppServices.Get<PlaybackSources>().For(request.Site);
+        DownloadPill.Visibility = request.Site == Site.Animee ? Visibility.Visible : Visibility.Collapsed;
+        _downloads.Changed += OnDownloadChanged;
+        _downloads.ListChanged += OnDownloadListChanged;
         await _settings.LoadAsync();
         ShowSettings();
         await StartAsync();
@@ -157,6 +162,8 @@ public sealed partial class PlayerPage : Page
     {
         base.OnNavigatingFrom(e);
         _loading?.Cancel();
+        _downloads.Changed -= OnDownloadChanged;
+        _downloads.ListChanged -= OnDownloadListChanged;
         foreach (var timer in new[] { _saveTimer, _presenceTimer, _hideTimer, _upNextTimer, _noteTimer, _feedbackTimer, _seekBubbleTimer, _holdTimer })
             timer.Stop();
         SetWindowMode(PlayerWindowMode.Normal);
@@ -175,10 +182,21 @@ public sealed partial class PlayerPage : Page
         try
         {
             var sites = AppServices.Get<SiteClients>();
-            _title = (await sites[_request.Site].GetTitleAsync(_request.Id)).Value;
-            _match = new AnimeTitle(_title.Id,
-                new[] { _title.Name, _title.NameRomaji, _title.NameNative }.Where(n => !string.IsNullOrWhiteSpace(n)).Cast<string>().Distinct().ToList(),
-                _title.Year, _title.Format, _title.Episodes, string.Equals(_title.Status, "FINISHED", StringComparison.OrdinalIgnoreCase));
+            var saved = _downloads.Items.FirstOrDefault(r => r.IsDone && r.Kind == DownloadKind.Episode && r.Site == SiteInfo.Of(_request.Site).Name && r.TitleId == _request.Id && r.Match is not null);
+            try
+            {
+                _title = (await sites[_request.Site].GetTitleAsync(_request.Id)).Value;
+                _match = new AnimeTitle(_title.Id,
+                    new[] { _title.Name, _title.NameRomaji, _title.NameNative }.Where(n => !string.IsNullOrWhiteSpace(n)).Cast<string>().Distinct().ToList(),
+                    _title.Year, _title.Format, _title.Episodes, string.Equals(_title.Status, "FINISHED", StringComparison.OrdinalIgnoreCase));
+            }
+            catch (ApiException) when (saved is not null)
+            {
+                // Offline, never opened here before: what was saved with the download is enough to play it.
+                _title = new Title { Id = saved.TitleId, Name = saved.TitleName, Cover = saved.Cover, Format = saved.Format, Year = saved.Year, Episodes = saved.Match!.Episodes };
+                _match = saved.Match.ToAnimeTitle();
+                _episodes = [.. _downloads.Items.Where(r => r.IsDone && r.Kind == DownloadKind.Episode && r.Site == saved.Site && r.TitleId == saved.TitleId).Select(r => r.Number).Order()];
+            }
             TitleText.Text = _title.DisplayName;
             try
             {
@@ -211,10 +229,14 @@ public sealed partial class PlayerPage : Page
     /// <summary>Servers in the order to try: the account's "prefer AnimeParadise" moves JoJo first for subtitled.</summary>
     private IEnumerable<IEpisodeSource> Order()
     {
-        var list = _sources.Where(s => !_dub || s.OffersDub).ToList();
+        var list = Available(_dub).ToList();
         if (!_dub && ((_account.Prefs ?? 0) & 8) != 0) list = [.. list.OrderBy(s => s.Id == "animeparadise" ? 0 : 1)];
         return list;
     }
+
+    /// <summary>The servers for this episode: the downloaded copy only when this episode is downloaded (with a dub, for dub).</summary>
+    private IEnumerable<IEpisodeSource> Available(bool dub) => _sources.Where(s => (!dub || s.OffersDub) && (s is not DownloadedSource local
+        || (dub ? local.HasDub(_request.Id, _episode) : local.Has(_request.Id, _episode))));
 
     private async Task PlayAsync(IEpisodeSource? only = null)
     {
@@ -260,7 +282,8 @@ public sealed partial class PlayerPage : Page
 
     private async Task<bool> OpenAsync(IEpisodeSource source, PlaybackStream stream, CancellationToken ct)
     {
-        var http = new WinHttp.HttpClient(new HlsHttpFilter(stream.Headers));
+        var isLocal = stream.Manifest.Host == DownloadedSource.Host;
+        var http = new WinHttp.HttpClient(isLocal ? new LocalHlsFilter(_downloads.Folder) : new HlsHttpFilter(stream.Headers));
         var created = await AdaptiveMediaSource.CreateFromUriAsync(stream.Manifest, http);
         if (ct.IsCancellationRequested) return true;
         // A playlist that briefly came back as an error page fails the whole stream; one more go.
@@ -352,7 +375,7 @@ public sealed partial class PlayerPage : Page
         _adaptive.PlaybackBitrateChanged += (_, _) => _ui.TryEnqueue(BuildQualityList);
         _lockedBitrate = null;
         _variants = [];
-        _ = LoadQualitiesAsync(stream, ct);
+        if (!isLocal) _ = LoadQualitiesAsync(stream, ct);
 
         HideStatus();
         // Keys go to the player page, not the search box that had focus before. The page itself takes
@@ -383,6 +406,8 @@ public sealed partial class PlayerPage : Page
         {
             try
             {
+                // Downloaded episodes keep their subtitles next to the video.
+                if (track.Url.IsFile) return (track, await File.ReadAllBytesAsync(track.Url.LocalPath, timeout.Token));
                 using var request = new HttpRequestMessage(HttpMethod.Get, track.Url);
                 foreach (var (name, value) in stream.Headers) request.Headers.TryAddWithoutValidation(name, value);
                 using var response = await http.SendAsync(request, timeout.Token);
@@ -390,7 +415,7 @@ public sealed partial class PlayerPage : Page
                 var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
                 return (track, bytes);
             }
-            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
             {
                 Log.Warn($"subtitle {track.Label} not loaded: {error.Message}");
                 return ((SubtitleTrack, byte[])?)null;
@@ -618,7 +643,7 @@ public sealed partial class PlayerPage : Page
         {
             if (hasDub) ServerList.Children.Add(Header(dub ? "DUB" : "SUB"));
             var any = false;
-            foreach (var source in _sources.Where(s => !dub || s.OffersDub))
+            foreach (var source in Available(dub))
             {
                 any = true;
                 var detail = _failedSources.Contains(source.Id) ? "didn't play" : null;
@@ -1001,6 +1026,7 @@ public sealed partial class PlayerPage : Page
             : total is > 0 ? $"Episode {_episode} of {total}" : $"Episode {_episode}";
         PrevButton.IsEnabled = PreviousEpisode() is not null;
         NextButton.IsEnabled = NextEpisode() is not null;
+        UpdateDownloadButton();
     }
 
     private void OnNext(object sender, RoutedEventArgs e) => GoTo(NextEpisode());
