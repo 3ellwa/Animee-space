@@ -186,6 +186,93 @@ public sealed partial class SettingsPage : Page
         await ShowCacheAsync();
     }
 
+    // ---------- backup file ----------
+
+    /// <summary>Largest backup file read (the website's are a few hundred KB even for big lists).</summary>
+    private const long MaxBackupBytes = 20 * 1024 * 1024;
+
+    private async void OnRestoreBackup(object sender, RoutedEventArgs e)
+    {
+        var replace = (sender as FrameworkElement)?.Tag as string == "replace";
+        var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.Downloads };
+        picker.FileTypeFilter.Add(".json");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return;
+
+        Core.Library.LibraryBackup backup;
+        try
+        {
+            if (new FileInfo(file.Path).Length > MaxBackupBytes) throw new FormatException("That file is too big to be a my space backup.");
+            backup = Core.Library.LibraryBackup.Parse(await File.ReadAllTextAsync(file.Path));
+        }
+        catch (FormatException error) { BackupInfo.Text = error.Message; return; }
+        catch (IOException error)
+        {
+            Log.Warn("backup: couldn't read the file", error);
+            BackupInfo.Text = $"Couldn't read that file: {error.Message}";
+            return;
+        }
+
+        var service = Core.Sites.SiteInfo.Of(backup.Site).Label;
+        if (replace)
+        {
+            var confirm = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ElementTheme.Dark,
+                Title = $"Replace your {service} list?",
+                Content = $"Every title's list status and progress in {service} is cleared, then the {backup.Entries.Count:N0} titles in this file are put back. Episodes you've watched stay ticked."
+                    + (_account.IsSignedIn ? " Your account gets the same change with the next sync." : ""),
+                PrimaryButtonText = "Replace",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+
+        RestoreButton.IsEnabled = false;
+        try
+        {
+            var restored = await AppServices.Get<Core.Library.LibraryStore>().ImportBackupAsync(backup, replace);
+            Log.Info($"backup: restored {restored} of {backup.Entries.Count} {backup.Site} titles ({(replace ? "replace" : "add")})");
+            BackupInfo.Text = restored == 0
+                ? $"Nothing new to restore: everything in that file is already in your {service} list."
+                : $"{restored:N0} title{(restored == 1 ? "" : "s")} restored to {service}." + (_account.IsSignedIn ? " They sync to your account in a moment." : "");
+            if (_account.IsSignedIn && restored > 0) _ = _account.SyncAllAsync();
+        }
+        finally { RestoreButton.IsEnabled = true; }
+    }
+
+    private async void OnSaveBackup(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string tag || !Enum.TryParse<Core.Sites.Site>(tag, out var site)) return;
+        var info = Core.Sites.SiteInfo.Of(site);
+        var entries = await AppServices.Get<Core.Library.LibraryStore>().AllAsync(site);
+        if (entries.Count == 0) { BackupInfo.Text = $"Your {info.Label} list is empty: nothing to save."; return; }
+
+        var picker = new Windows.Storage.Pickers.FileSavePicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.Downloads,
+            SuggestedFileName = $"{Core.Library.LibraryBackup.FileTag(site)}-backup-{DateTime.Now:yyyy-MM-dd}",
+        };
+        picker.FileTypeChoices.Add("Backup file", [".json"]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        var file = await picker.PickSaveFileAsync();
+        if (file is null) return;
+        try
+        {
+            await File.WriteAllTextAsync(file.Path, Core.Library.LibraryBackup.Write(site, entries, DateTimeOffset.UtcNow));
+            Log.Info($"backup: saved {entries.Count} {site} titles");
+            BackupInfo.Text = $"Saved {entries.Count:N0} title{(entries.Count == 1 ? "" : "s")} from {info.Label} to {file.Name}.";
+        }
+        catch (IOException error)
+        {
+            Log.Warn("backup: couldn't save the file", error);
+            BackupInfo.Text = $"Couldn't save the file: {error.Message}";
+        }
+    }
+
     private async void OnOpenFolder(object sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(AppServices.DataFolder);

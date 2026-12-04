@@ -251,18 +251,6 @@ public sealed class SiteApiClient
         foreach (var related in title.Relations) Normalize(related);
     }
 
-    /// <summary>
-    /// An image address: only https, or a path on this site's own host; anything else is dropped.
-    /// MyAnimeList's WebP pictures (the site's fallback covers) left posters blank in the app, so
-    /// they're swapped for the JPEG the same server keeps next to each one.
-    /// </summary>
-    internal string? Absolute(string? address)
-    {
-        if (string.IsNullOrWhiteSpace(address)) return null;
-        if (!Uri.TryCreate(Site.Host, address, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
-        if (uri.Host.Equals("cdn.myanimelist.net", StringComparison.OrdinalIgnoreCase)
-            && uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
-            return new UriBuilder(uri) { Path = uri.AbsolutePath[..^".webp".Length] + ".jpg" }.Uri.ToString();
-        return uri.ToString();
-    }
+    /// <summary>An image address, cleaned (see <see cref="ImageAddress.Clean"/>).</summary>
+    internal string? Absolute(string? address) => ImageAddress.Clean(Site.Host, address);
 }

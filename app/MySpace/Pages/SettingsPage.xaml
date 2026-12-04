@@ -93,6 +93,43 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="2">
+                        <TextBlock Text="Backup file" />
+                        <TextBlock
+                            x:Name="BackupInfo"
+                            Style="{StaticResource MutedTextStyle}"
+                            Text="Bring your list from the website or the old desktop app: there, open Settings and use Download my list, then restore that file here. Backups saved here restore on the website too."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <DropDownButton x:Name="RestoreButton" Content="Restore">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Click="OnRestoreBackup" Tag="add" Text="Add to my list…" />
+                                    <MenuFlyoutItem Click="OnRestoreBackup" Tag="replace" Text="Replace my list…" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <DropDownButton x:Name="SaveBackupButton" Content="Save">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Click="OnSaveBackup" Tag="Animee" Text="My anime list…" />
+                                    <MenuFlyoutItem Click="OnSaveBackup" Tag="Cinemee" Text="My movies &amp; TV list…" />
+                                    <MenuFlyoutItem Click="OnSaveBackup" Tag="Mangee" Text="My manga list…" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </StackPanel>
+                </Grid>
+                <Grid Padding="18,14" Background="{ThemeResource GraphiteBrush}" ColumnSpacing="16" CornerRadius="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
                         <TextBlock Text="Catalogue cache" />
                         <TextBlock x:Name="CacheInfo" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>

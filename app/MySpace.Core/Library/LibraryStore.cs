@@ -111,6 +111,78 @@ public sealed class LibraryStore(AppDatabase db, TimeProvider? time = null)
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Restores a backup file into its service's list, the way the website does (store.js
+    /// restoreBackup). <paramref name="replace"/> false ("add"): a title already on the list or
+    /// started here keeps its copy when that's at least as new as the backup's. true ("replace"):
+    /// every title's list status and progress is cleared first. Watched episodes are never lost:
+    /// the backup's are added to the ones here. Restored rows upload with the next sync.
+    /// Returns how many titles were restored.
+    /// </summary>
+    public async Task<int> ImportBackupAsync(LibraryBackup backup, bool replace, CancellationToken ct = default)
+    {
+        var now = await ServerNowAsync(ct).ConfigureAwait(false);
+        var restored = await db.RunAsync(c =>
+        {
+            using var tx = c.BeginTransaction();
+            if (replace)
+            {
+                var all = new List<LibraryEntry>();
+                using (var cmd = c.CreateCommand())
+                {
+                    cmd.Transaction = tx;
+                    cmd.CommandText = $"SELECT {Columns} FROM library WHERE site = $site";
+                    cmd.Parameters.AddWithValue("$site", (int)backup.Site);
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read()) all.Add(Read(r));
+                }
+                foreach (var e in all)
+                {
+                    e.S = 0; e.Episode = 0; e.Time = 0; e.Duration = 0;
+                    e.Updated = Math.Max(now, e.Updated);
+                    Upsert(c, tx, e, dirty: true, bumpRev: true);
+                }
+            }
+            var count = 0;
+            foreach (var item in backup.Entries)
+            {
+                var current = Select(c, tx, backup.Site, item.Id);
+                if (!replace && current is not null && (current.S != 0 || current.Episode != 0) && current.Updated >= item.Updated) continue;
+                var entry = current ?? new LibraryEntry { Site = backup.Site, Id = item.Id };
+                entry.S = item.S;
+                entry.Episode = item.Episode;
+                entry.Time = item.Time;
+                entry.Duration = item.Duration;
+                entry.WatchedEpisodes.UnionWith(item.Watched);
+                entry.Updated = Math.Max(now, entry.Updated);
+                Upsert(c, tx, entry, dirty: true, bumpRev: true);
+                if (item.Name is not null)
+                {
+                    using var meta = c.CreateCommand();
+                    meta.Transaction = tx;
+                    meta.CommandText = """
+                        UPDATE library SET name = $name, cover = COALESCE($cover, cover), format = COALESCE($format, format),
+                          total = COALESCE($total, total), year = COALESCE($year, year)
+                        WHERE site = $site AND id = $id
+                        """;
+                    meta.Parameters.AddWithValue("$site", (int)backup.Site);
+                    meta.Parameters.AddWithValue("$id", item.Id);
+                    meta.Parameters.AddWithValue("$name", item.Name);
+                    meta.Parameters.AddWithValue("$cover", (object?)item.Cover ?? DBNull.Value);
+                    meta.Parameters.AddWithValue("$format", (object?)item.Format ?? DBNull.Value);
+                    meta.Parameters.AddWithValue("$total", (object?)item.Total ?? DBNull.Value);
+                    meta.Parameters.AddWithValue("$year", (object?)item.Year ?? DBNull.Value);
+                    meta.ExecuteNonQuery();
+                }
+                count++;
+            }
+            tx.Commit();
+            return count;
+        }, ct).ConfigureAwait(false);
+        if (restored > 0 || replace) Changed?.Invoke(backup.Site);
+        return restored;
+    }
+
     /// <summary>Forgets everything stored on this PC (used when signing out with "remove from this PC").</summary>
     public async Task ClearAsync(CancellationToken ct = default)
     {
