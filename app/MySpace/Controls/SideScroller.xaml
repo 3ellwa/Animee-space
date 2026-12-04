@@ -56,11 +56,13 @@
         </Style>
     </UserControl.Resources>
 
+    <!-- Scroll modes off: the mouse wheel and touchpad never move the row sideways (they scroll the
+         page); only the arrows, and keyboard focus, move it. -->
     <Grid PointerEntered="OnPointerEntered" PointerExited="OnPointerExited">
         <ScrollViewer
             x:Name="Scroller"
             HorizontalScrollBarVisibility="Hidden"
-            HorizontalScrollMode="Enabled"
+            HorizontalScrollMode="Disabled"
             VerticalScrollBarVisibility="Disabled"
             VerticalScrollMode="Disabled"
             ViewChanged="OnViewChanged">
