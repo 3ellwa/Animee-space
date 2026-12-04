@@ -7,7 +7,7 @@
     <!-- The name Windows shows for the exe (notifications, Task Manager, start-up apps). -->
     <AssemblyTitle>my space</AssemblyTitle>
     <!-- The one version number: the app shows it and pack.ps1 gives it to the installer. -->
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Product>my space</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('Assets\AppIcon.ico')">Assets\AppIcon.ico</ApplicationIcon>
