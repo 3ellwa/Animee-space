@@ -117,6 +117,15 @@ public sealed class SiteApiClientTests : IAsyncLifetime
     }
 
     [Fact]
+    public void MyAnimeList_webp_covers_become_the_jpeg_next_to_them()
+    {
+        var (client, _) = Make(SiteInfo.Animee, (_, _) => FakeHandler.Json("{}"));
+        Assert.Equal("https://cdn.myanimelist.net/images/anime/1626/148097l.jpg", client.Absolute("https://cdn.myanimelist.net/images/anime/1626/148097l.webp"));
+        Assert.Equal("https://s4.anilist.co/file/a.webp", client.Absolute("https://s4.anilist.co/file/a.webp"));
+        Assert.Equal("https://cdn.myanimelist.net/images/anime/1/1l.jpg", client.Absolute("https://cdn.myanimelist.net/images/anime/1/1l.jpg"));
+    }
+
+    [Fact]
     public async Task Unreadable_answers_are_an_error_not_an_empty_list()
     {
         var (client, _) = Make(SiteInfo.Animee, (_, _) => FakeHandler.Json("<html>challenge</html>"));
