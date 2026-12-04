@@ -43,12 +43,26 @@ public static class DownloadActions
         _ => ("", "Failed", record.Error ?? "The download failed"),
     };
 
-    /// <summary>"about 300 MB each" for episodes at the download quality.</summary>
-    public static string EpisodeEstimate(Title? title, int count = 1)
+    /// <summary>Noor's episodes come only in 1080p, whatever the quality setting.</summary>
+    public const int NoorHeight = 1080;
+
+    /// <summary>The picture height an episode is downloaded at from this server.</summary>
+    public static int HeightFor(string? server)
+        => server == AppServices.BorrowsSubtitles ? NoorHeight : AppServices.Get<DesktopSettings>().DownloadQuality;
+
+    /// <summary>What a download server gives you, for menus.</summary>
+    public static string ServerLabel(string server) => server == AppServices.BorrowsSubtitles
+        ? "Noor: Arabic subtitles (and Sora's), 1080p only"
+        : "Sora: Japanese and English audio";
+
+    /// <summary>"720p, about 300 MB" for episodes from this server (the download server setting when null).</summary>
+    public static string EpisodeEstimate(Title? title, int count = 1, string? server = null)
     {
-        var height = AppServices.Get<DesktopSettings>().DownloadQuality;
+        server ??= AppServices.Get<DesktopSettings>().DownloadServer;
+        var height = HeightFor(server);
         var each = DownloadEstimate.EpisodeBytes(height, title?.Duration);
-        return count <= 1 ? $"{height}p, about {DownloadEstimate.Describe(each)}"
-            : $"{height}p, about {DownloadEstimate.Describe(each)} each ({DownloadEstimate.Describe(each * count)} in all)";
+        var note = server == AppServices.BorrowsSubtitles ? " (Noor has only 1080p)" : "";
+        return count <= 1 ? $"{height}p, about {DownloadEstimate.Describe(each)}{note}"
+            : $"{height}p, about {DownloadEstimate.Describe(each)} each, {DownloadEstimate.Describe(each * count)} in all{note}";
     }
 }

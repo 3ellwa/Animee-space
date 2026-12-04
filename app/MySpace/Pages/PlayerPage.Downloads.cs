@@ -40,7 +40,7 @@ public sealed partial class PlayerPage
         switch (record?.State)
         {
             case null:
-                Add($"Download episode {_episode} ({DownloadActions.EpisodeEstimate(_title)})", DownloadEpisodes(1));
+                Add($"Download episode {_episode} ({DownloadActions.EpisodeEstimate(_title, 1, DownloadServer())})", DownloadEpisodes(1));
                 var ahead = UpcomingEpisodes().Take(DownloadAhead).ToList();
                 if (ahead.Count > 0)
                     Add(ahead.Count == 1 ? $"Download episodes {_episode} and {ahead[0]}" : $"Download episodes {_episode} to {ahead[^1]}", DownloadEpisodes(1 + ahead.Count));
@@ -79,17 +79,20 @@ public sealed partial class PlayerPage
     private Action DownloadEpisodes(int count) => () =>
     {
         if (_title is null || _match is null) return;
-        var maxHeight = AppServices.Get<DesktopSettings>().DownloadQuality;
         var episodes = new[] { _episode }.Concat(UpcomingEpisodes()).Take(count).ToList();
-        // From the server playing now when it can be downloaded from (Noor: Arabic subtitles), else Sora.
-        var from = _source is { } playing && AppServices.DownloadSources.Contains(playing.Id) ? playing.Id : AppServices.DownloadEpisodeSource;
+        var from = DownloadServer();
+        var maxHeight = DownloadActions.HeightFor(from);
         foreach (var n in episodes)
             _downloads.AddEpisode(_title, _match, n, $"Episode {n}", maxHeight, from);
         UpdateDownloadButton();
         ShowNote(episodes.Count == 1
-            ? $"Downloading episode {_episode} ({DownloadActions.EpisodeEstimate(_title)}). It keeps going while you browse; see All downloads."
-            : $"Downloading {episodes.Count} episodes ({DownloadActions.EpisodeEstimate(_title, episodes.Count)}), one after another.", InfoBarSeverity.Informational);
+            ? $"Downloading episode {_episode} ({DownloadActions.EpisodeEstimate(_title, 1, from)}). It keeps going while you browse; see All downloads."
+            : $"Downloading {episodes.Count} episodes ({DownloadActions.EpisodeEstimate(_title, episodes.Count, from)}), one after another.", InfoBarSeverity.Informational);
     };
+
+    /// <summary>From the server playing now when it can be downloaded from (Noor: Arabic subtitles), else Sora.</summary>
+    private string DownloadServer()
+        => _source is { } playing && AppServices.DownloadSources.Contains(playing.Id) ? playing.Id : AppServices.DownloadEpisodeSource;
 
     private async Task DeleteDownloadAsync(DownloadRecord record)
     {

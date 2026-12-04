@@ -134,9 +134,9 @@ public sealed partial class DetailsPage
         var noun = Reading ? "chapters" : "episodes";
 
         if (missing.Count > 0)
-            Add($"Download all {noun} ({missing.Count}, {Estimate(missing.Count)})", async () => await QueueAsync(missing));
+            Add($"Download all {noun}{FromServer} ({missing.Count}, {Estimate(missing.Count)})", async () => await QueueAsync(missing));
         if (unwatched.Count > 0 && unwatched.Count < missing.Count)
-            Add($"Download {(Reading ? "unread" : "unwatched")} {noun} ({unwatched.Count}, {Estimate(unwatched.Count)})", async () => await QueueAsync(unwatched));
+            Add($"Download {(Reading ? "unread" : "unwatched")} {noun}{FromServer} ({unwatched.Count}, {Estimate(unwatched.Count)})", async () => await QueueAsync(unwatched));
         if (missing.Count == 0)
             DownloadAllMenu.Items.Add(new MenuFlyoutItem { Text = $"All listed {noun} are downloaded or downloading", IsEnabled = false });
 
@@ -150,7 +150,20 @@ public sealed partial class DetailsPage
             Add($"Delete this title's downloads ({mine.Count}, {DownloadsPage.Size(mine.Sum(r => r.Bytes))})", async () => await DeleteTitleDownloadsAsync(mine));
         }
         DownloadAllMenu.Items.Add(new MenuFlyoutSeparator());
-        if (!Reading) Add("Download quality…", () => Navigation.GoSection(typeof(SettingsPage)));
+        if (!Reading)
+        {
+            // Which server episodes come from; remembered for next time.
+            var settings = AppServices.Get<DesktopSettings>();
+            var from = new MenuFlyoutSubItem { Text = "Download from" };
+            foreach (var server in new[] { AppServices.DownloadEpisodeSource, AppServices.BorrowsSubtitles })
+            {
+                var item = new RadioMenuFlyoutItem { Text = DownloadActions.ServerLabel(server), GroupName = "dlserver", IsChecked = settings.DownloadServer == server };
+                item.Click += async (_, _) => await settings.SetDownloadServerAsync(server);
+                from.Items.Add(item);
+            }
+            DownloadAllMenu.Items.Add(from);
+            Add("Download quality…", () => Navigation.GoSection(typeof(SettingsPage)));
+        }
         Add("All downloads", () => Navigation.GoSection(typeof(DownloadsPage)));
 
         void Add(string text, Action click)
@@ -161,10 +174,14 @@ public sealed partial class DetailsPage
         }
     }
 
+    /// <summary>" from Noor" (episodes: the server chosen under "Download from").</summary>
+    private string FromServer => Reading ? ""
+        : AppServices.Get<DesktopSettings>().DownloadServer == AppServices.BorrowsSubtitles ? " from Noor" : " from Sora";
+
     /// <summary>"about 3.5 GB" for this many episodes or chapters.</summary>
     private string Estimate(int count) => "about " + DownloadEstimate.Describe(count * (Reading
         ? DownloadEstimate.ChapterBytes(fullQuality: false)
-        : DownloadEstimate.EpisodeBytes(AppServices.Get<DesktopSettings>().DownloadQuality, ViewModel.Title?.Duration)));
+        : DownloadEstimate.EpisodeBytes(DownloadActions.HeightFor(AppServices.Get<DesktopSettings>().DownloadServer), ViewModel.Title?.Duration)));
 
     /// <summary>Puts episodes or chapters in the download queue, asking first when it's a lot.</summary>
     private async Task QueueAsync(IReadOnlyList<int> numbers)
@@ -199,9 +216,40 @@ public sealed partial class DetailsPage
         else
         {
             var match = DownloadActions.MatchFor(title);
-            var height = AppServices.Get<DesktopSettings>().DownloadQuality;
-            await Task.Run(() => _downloads.AddEpisodes(title, match, numbers, height, AppServices.DownloadEpisodeSource));
+            var server = AppServices.Get<DesktopSettings>().DownloadServer;
+            if (server == AppServices.BorrowsSubtitles && numbers.Count > 1 && await NoorProblemAsync(match, numbers[0]) is { } problem)
+            {
+                var fallback = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    RequestedTheme = ElementTheme.Dark,
+                    Title = "Noor can't download this",
+                    Content = $"Noor, episode {numbers[0]}: {problem} Download from Sora instead (Japanese and English audio, English subtitles)?",
+                    PrimaryButtonText = "Download from Sora",
+                    CloseButtonText = "Cancel",
+                    DefaultButton = ContentDialogButton.Primary,
+                };
+                if (await fallback.ShowAsync() != ContentDialogResult.Primary) return;
+                server = AppServices.DownloadEpisodeSource;
+            }
+            var height = DownloadActions.HeightFor(server);
+            await Task.Run(() => _downloads.AddEpisodes(title, match, numbers, height, server));
         }
+    }
+
+    /// <summary>
+    /// A quick look before queueing a whole series from Noor: null when it has the episode (or it
+    /// can't be told), else why not ("Episode 3 isn't on this server.").
+    /// </summary>
+    private static async Task<string?> NoorProblemAsync(Core.Playback.AnimeTitle match, int episode)
+    {
+        var noor = AppServices.Get<PlaybackSources>().For(Site.Animee).FirstOrDefault(s => s.Id == AppServices.BorrowsSubtitles);
+        if (noor is null) return "This server isn't available.";
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try { await noor.GetStreamAsync(match, episode, dub: false, limit.Token); return null; }
+        catch (Core.Playback.PlaybackException error) { return error.Message; }
+        // Slow or offline: let the downloads try and report for themselves.
+        catch (Exception error) when (error is OperationCanceledException or HttpRequestException) { return null; }
     }
 
     private async Task DeleteTitleDownloadsAsync(IReadOnlyList<DownloadRecord> records)

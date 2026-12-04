@@ -91,7 +91,8 @@ public sealed partial class SettingsPage : Page
     {
         var height = _desktop.DownloadQuality;
         var size = Core.Downloads.DownloadEstimate.Describe(Core.Downloads.DownloadEstimate.EpisodeBytes(height, 24));
-        DownloadQualityInfo.Text = $"About {size} for a 24-minute episode. The best the server has up to {height}p is downloaded. Chapters download at the reader's quality.";
+        var noor = Core.Downloads.DownloadEstimate.Describe(Core.Downloads.DownloadEstimate.EpisodeBytes(DownloadActions.NoorHeight, 24));
+        DownloadQualityInfo.Text = $"About {size} for a 24-minute episode. The best the server has up to {height}p is downloaded; Noor has only 1080p (about {noor}). Chapters download at the reader's quality.";
     }
 
     private async void OnDownloadQualityChanged(object sender, SelectionChangedEventArgs e)

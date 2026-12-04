@@ -23,6 +23,9 @@ public sealed class DesktopSettings(LibraryStore store)
     /// <summary>Heights offered for downloads.</summary>
     public static readonly int[] DownloadQualities = [360, 720, 1080];
 
+    /// <summary>The server whole-series downloads come from (title page): Sora or Noor.</summary>
+    public string DownloadServer { get; private set; } = AppServices.DownloadEpisodeSource;
+
     /// <summary>Delete a download a day after its episode is marked watched (or its chapter read). Off by default.</summary>
     public bool RemoveWatchedDownloads { get; private set; }
 
@@ -35,6 +38,7 @@ public sealed class DesktopSettings(LibraryStore store)
         NewEpisodeAlerts = await store.GetValueAsync("desktop.alerts") != "off";
         DownloadQuality = int.TryParse(await store.GetValueAsync("desktop.dlquality"), out var q) && DownloadQualities.Contains(q) ? q : 720;
         RemoveWatchedDownloads = await store.GetValueAsync("desktop.dlremove") == "on";
+        DownloadServer = await store.GetValueAsync("desktop.dlserver") is { } server && AppServices.DownloadSources.Contains(server) ? server : AppServices.DownloadEpisodeSource;
     }
 
     public Task SetDiscordAsync(bool on) => SetAsync("desktop.discord", on, () => Discord = on);
@@ -42,6 +46,14 @@ public sealed class DesktopSettings(LibraryStore store)
     public Task SetNewEpisodeAlertsAsync(bool on) => SetAsync("desktop.alerts", on, () => NewEpisodeAlerts = on);
 
     public Task SetRemoveWatchedDownloadsAsync(bool on) => SetAsync("desktop.dlremove", on, () => RemoveWatchedDownloads = on);
+
+    public async Task SetDownloadServerAsync(string server)
+    {
+        if (!AppServices.DownloadSources.Contains(server)) return;
+        DownloadServer = server;
+        await store.SetValueAsync("desktop.dlserver", server);
+        Changed?.Invoke();
+    }
 
     public async Task SetDownloadQualityAsync(int height)
     {
