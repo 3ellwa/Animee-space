@@ -64,7 +64,19 @@ public sealed class DownloadRecord
     /// <summary>Scanlation credit shown in the reader.</summary>
     public string? Credit { get; set; }
 
+    /// <summary>When the app first saw this episode or chapter marked watched (for removing watched downloads).</summary>
+    public DateTimeOffset? WatchedSince { get; set; }
+
     [JsonIgnore] public string Folder { get; set; } = "";
+
+    /// <summary>What can be heard: "Japanese and English audio", "Japanese audio only" and so on.</summary>
+    [JsonIgnore]
+    public string AudioSummary =>
+        SourceId == "anime4up" ? "Japanese with Arabic subtitles"
+        : HasDub ? "Japanese and English audio"
+        : AudioLanguages.Count > 0 && AudioLanguages.All(EpisodeDownloader.IsEnglish) ? "English audio only"
+        : AudioLanguages.Count > 0 && AudioLanguages.All(l => l == "und") ? "Original audio"
+        : "Japanese audio only";
     [JsonIgnore] public bool IsDone => State == DownloadState.Done;
     [JsonIgnore] public double Fraction => Parts <= 0 ? 0 : Math.Clamp((double)PartsDone / Parts, 0, 1);
 

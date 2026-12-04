@@ -58,6 +58,12 @@ public sealed partial class SettingsPage : Page
         DiscordSwitch.IsOn = _desktop.Discord;
         AlertsSwitch.IsOn = _desktop.NewEpisodeAlerts;
         TraySwitch.IsOn = _desktop.CloseToTray;
+        RemoveWatchedSwitch.IsOn = _desktop.RemoveWatchedDownloads;
+        if (DownloadQualityBox.Items.Count == 0)
+            foreach (var height in DesktopSettings.DownloadQualities) DownloadQualityBox.Items.Add(new ComboBoxItem { Content = $"{height}p", Tag = height });
+        DownloadQualityBox.SelectedItem = DownloadQualityBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is int h && h == _desktop.DownloadQuality);
+        ShowDownloadQuality();
+        ShowDownloads();
         StartupSwitch.IsOn = StartWithWindows.IsOn;
         _showing = false;
     }
@@ -77,6 +83,70 @@ public sealed partial class SettingsPage : Page
     private async void OnTrayToggled(object sender, RoutedEventArgs e)
     {
         if (!_showing) await _desktop.SetCloseToTrayAsync(TraySwitch.IsOn);
+    }
+
+    // ---------- downloads ----------
+
+    private void ShowDownloadQuality()
+    {
+        var height = _desktop.DownloadQuality;
+        var size = Core.Downloads.DownloadEstimate.Describe(Core.Downloads.DownloadEstimate.EpisodeBytes(height, 24));
+        DownloadQualityInfo.Text = $"About {size} for a 24-minute episode. The best the server has up to {height}p is downloaded. Chapters download at the reader's quality.";
+    }
+
+    private async void OnDownloadQualityChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_showing || DownloadQualityBox.SelectedItem is not ComboBoxItem { Tag: int height }) return;
+        await _desktop.SetDownloadQualityAsync(height);
+        ShowDownloadQuality();
+    }
+
+    private async void OnRemoveWatchedToggled(object sender, RoutedEventArgs e)
+    {
+        if (_showing) return;
+        await _desktop.SetRemoveWatchedDownloadsAsync(RemoveWatchedSwitch.IsOn);
+        if (RemoveWatchedSwitch.IsOn) _ = AppServices.Get<DownloadCleanup>().RunAsync();
+    }
+
+    private void ShowDownloads()
+    {
+        var downloads = AppServices.Get<Core.Downloads.DownloadManager>();
+        var items = downloads.Items;
+        var bytes = downloads.Folder.TotalBytes();
+        var count = items.Count(r => r.IsDone);
+        DownloadsInfo.Text = (items.Count == 0 ? "Nothing downloaded yet." : $"{count:N0} downloaded, {DownloadsPage.Size(bytes)}.")
+            + $" Kept in {AppServices.DownloadsFolder}. Uninstalling my space leaves them there; delete them here first if you want the space back.";
+        DeleteDownloadsButton.IsEnabled = items.Count > 0 || bytes > 0;
+    }
+
+    private async void OnOpenDownloads(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(AppServices.DownloadsFolder);
+        await Windows.System.Launcher.LaunchFolderPathAsync(AppServices.DownloadsFolder);
+    }
+
+    private async void OnDeleteAllDownloads(object sender, RoutedEventArgs e)
+    {
+        var downloads = AppServices.Get<Core.Downloads.DownloadManager>();
+        var confirm = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ElementTheme.Dark,
+            Title = "Delete all downloads?",
+            Content = $"Every downloaded episode and chapter ({DownloadsPage.Size(downloads.Folder.TotalBytes())}) is removed from this PC, and downloads in progress stop. Your lists and progress stay.",
+            PrimaryButtonText = "Delete all",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        DeleteDownloadsButton.IsEnabled = false;
+        try
+        {
+            await downloads.DeleteAllAsync();
+            Log.Info("downloads: deleted all");
+        }
+        catch (IOException error) { Log.Warn("downloads: couldn't delete everything", error); }
+        ShowDownloads();
     }
 
     private void OnStartupToggled(object sender, RoutedEventArgs e)

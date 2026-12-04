@@ -18,15 +18,7 @@ public sealed partial class PlayerPage
     {
         if (_request is null || _request.Site != Site.Animee) return;
         var record = EpisodeDownload(_episode);
-        (string glyph, string? text, string tip) = record?.State switch
-        {
-            null => ("", null, "Download to watch offline"),
-            DownloadState.Done => ("", null, "Downloaded: plays from this PC"),
-            DownloadState.Downloading => ("", $"{record.Fraction:P0}", "Downloading"),
-            DownloadState.Queued => ("", "Waiting", "Waiting for other downloads"),
-            DownloadState.Paused => ("", "Paused", "Download paused"),
-            _ => ("", "Failed", record.Error ?? "The download failed"),
-        };
+        var (glyph, text, tip) = DownloadActions.Look(record, reading: false);
         DownloadIcon.Glyph = glyph;
         DownloadText.Text = text ?? "";
         DownloadText.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
@@ -48,10 +40,11 @@ public sealed partial class PlayerPage
         switch (record?.State)
         {
             case null:
-                Add($"Download episode {_episode}", DownloadEpisodes(1));
+                Add($"Download episode {_episode} ({DownloadActions.EpisodeEstimate(_title)})", DownloadEpisodes(1));
                 var ahead = UpcomingEpisodes().Take(DownloadAhead).ToList();
                 if (ahead.Count > 0)
                     Add(ahead.Count == 1 ? $"Download episodes {_episode} and {ahead[0]}" : $"Download episodes {_episode} to {ahead[^1]}", DownloadEpisodes(1 + ahead.Count));
+                Add("Download quality…", () => Navigation.GoSection(typeof(SettingsPage)));
                 break;
             case DownloadState.Done:
                 Add("Delete this download", async () => await DeleteDownloadAsync(record));
@@ -86,8 +79,7 @@ public sealed partial class PlayerPage
     private Action DownloadEpisodes(int count) => () =>
     {
         if (_title is null || _match is null) return;
-        // The quality picked in the player, at most 1080p; 720p when it's on Auto.
-        var maxHeight = _settings.Quality is { } q ? Math.Min(q, 1080) : 720;
+        var maxHeight = AppServices.Get<DesktopSettings>().DownloadQuality;
         var episodes = new[] { _episode }.Concat(UpcomingEpisodes()).Take(count).ToList();
         // From the server playing now when it can be downloaded from (Noor: Arabic subtitles), else Sora.
         var from = _source is { } playing && AppServices.DownloadSources.Contains(playing.Id) ? playing.Id : AppServices.DownloadEpisodeSource;
@@ -95,8 +87,8 @@ public sealed partial class PlayerPage
             _downloads.AddEpisode(_title, _match, n, $"Episode {n}", maxHeight, from);
         UpdateDownloadButton();
         ShowNote(episodes.Count == 1
-            ? $"Downloading episode {_episode} ({maxHeight}p). It keeps going while you browse; see All downloads."
-            : $"Downloading {episodes.Count} episodes ({maxHeight}p), one after another.", InfoBarSeverity.Informational);
+            ? $"Downloading episode {_episode} ({DownloadActions.EpisodeEstimate(_title)}). It keeps going while you browse; see All downloads."
+            : $"Downloading {episodes.Count} episodes ({DownloadActions.EpisodeEstimate(_title, episodes.Count)}), one after another.", InfoBarSeverity.Informational);
     };
 
     private async Task DeleteDownloadAsync(DownloadRecord record)

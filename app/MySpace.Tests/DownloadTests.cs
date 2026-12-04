@@ -441,6 +441,106 @@ public sealed class DownloadTests : IDisposable
         Assert.Contains("#EXT-X-DISCONTINUITY\n#EXTINF:6,\nvideo/0001.ts", local);
     }
 
+    [Fact]
+    public void Tracks_without_a_language_go_by_their_name()
+    {
+        // One Piece on Sora: one track called "Default", no LANGUAGE. Others name it "English" etc.
+        const string named = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="stereo",NAME="English",URI="a-en/playlist.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="stereo",NAME="Japanese",URI="a-ja/playlist.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=1809230,RESOLUTION=640x360,AUDIO="stereo"
+            v360/playlist.m3u8
+            """;
+        var audio = EpisodeDownloader.ChooseAudio(HlsPlaylist.ParseMaster(named, Manifest).Audio, "stereo");
+        Assert.Equal(["Japanese", "English"], audio.Select(a => a.Name));
+        Assert.Equal("jpn", EpisodeDownloader.LanguageFromName(" Japanese "));
+        Assert.Equal("eng", EpisodeDownloader.LanguageFromName("English"));
+        Assert.Null(EpisodeDownloader.LanguageFromName("Default"));
+    }
+
+    [Theory]
+    [InlineData("kickassanime", true, new[] { "jpn", "eng" }, "Japanese and English audio")]
+    [InlineData("kickassanime", false, new[] { "jpn" }, "Japanese audio only")]
+    [InlineData("kickassanime", false, new[] { "eng" }, "English audio only")]
+    [InlineData("kickassanime", false, new[] { "und" }, "Original audio")]
+    [InlineData("anime4up", false, new[] { "jpn" }, "Japanese with Arabic subtitles")]
+    public void Says_what_can_be_heard(string source, bool dub, string[] languages, string expected)
+        => Assert.Equal(expected, new DownloadRecord { SourceId = source, HasDub = dub, AudioLanguages = [.. languages] }.AudioSummary);
+
+    [Fact]
+    public void Estimates_sizes_roughly()
+    {
+        Assert.Equal("300 MB", DownloadEstimate.Describe(DownloadEstimate.EpisodeBytes(720, 24)));
+        Assert.Equal(DownloadEstimate.EpisodeBytes(720, 24), DownloadEstimate.EpisodeBytes(720, null)); // unknown length: 24 minutes
+        Assert.True(DownloadEstimate.EpisodeBytes(1080, 24) > DownloadEstimate.EpisodeBytes(360, 24));
+        Assert.Equal("1.2 GB", DownloadEstimate.Describe(4 * DownloadEstimate.EpisodeBytes(720, 24)));
+    }
+
+    [Fact]
+    public async Task A_batch_is_announced_once_when_the_queue_runs_dry()
+    {
+        var manager = Manager(new Host());
+        var batches = new ConcurrentQueue<IReadOnlyList<DownloadRecord>>();
+        var idle = 0;
+        manager.BatchFinished += batches.Enqueue;
+        manager.Idle += () => Interlocked.Increment(ref idle);
+        manager.Start();
+        manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        manager.AddEpisode(Frieren, FrierenMatch, 2, "Episode 2", 720, "kickassanime");
+        await Within(() => !batches.IsEmpty);
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var batch = Assert.Single(batches);
+        Assert.Equal([1, 2], batch.Select(r => r.Number).Order());
+        Assert.False(manager.IsBusy);
+        Assert.True(Volatile.Read(ref idle) >= 1);
+    }
+
+    [Fact]
+    public async Task Delete_all_removes_every_download()
+    {
+        var manager = Manager(new Host());
+        manager.Start();
+        manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        manager.AddEpisode(Frieren, FrierenMatch, 2, "Episode 2", 720, "kickassanime");
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await manager.DeleteAllAsync();
+        Assert.Empty(manager.Items);
+        Assert.Empty(manager.Folder.All());
+    }
+
+    [Fact]
+    public async Task Watched_downloads_go_a_day_after_they_were_first_seen_watched()
+    {
+        var manager = Manager(new Host());
+        manager.Start();
+        manager.AddEpisode(Frieren, FrierenMatch, 1, "Episode 1", 720, "kickassanime");
+        manager.AddEpisode(Frieren, FrierenMatch, 2, "Episode 2", 720, "kickassanime");
+        await manager.IdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var watched = new HashSet<int> { 1, 2 };
+        Task<bool> IsWatched(DownloadRecord r) => Task.FromResult(watched.Contains(r.Number));
+        var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(0, await manager.CleanUpWatchedAsync(IsWatched, TimeSpan.FromDays(1), now)); // noted, kept
+        Assert.All(manager.Items, r => Assert.Equal(now, r.WatchedSince));
+
+        watched.Remove(2); // unmarked: starts over
+        Assert.Equal(0, await manager.CleanUpWatchedAsync(IsWatched, TimeSpan.FromDays(1), now.AddHours(12)));
+        Assert.Null(manager.Find(Site.Animee, "52991", DownloadKind.Episode, 2)!.WatchedSince);
+
+        Assert.Equal(1, await manager.CleanUpWatchedAsync(IsWatched, TimeSpan.FromDays(1), now.AddDays(1)));
+        Assert.Equal(2, Assert.Single(manager.Items).Number);
+
+        // The time it was noted survives a restart.
+        watched.Add(2);
+        await manager.CleanUpWatchedAsync(IsWatched, TimeSpan.FromDays(1), now.AddDays(2));
+        var again = Manager(new Host());
+        again.Start();
+        Assert.Equal(now.AddDays(2), Assert.Single(again.Items).WatchedSince);
+    }
+
     private sealed class SyncProgress(Action<DownloadProgress> report) : IProgress<DownloadProgress>
     {
         public void Report(DownloadProgress value) => report(value);

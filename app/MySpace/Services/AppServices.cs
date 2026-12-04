@@ -95,6 +95,7 @@ public static class AppServices
         services.AddSingleton(sp => new Presence(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(_ => new Updates());
         services.AddSingleton(sp => new EpisodeAlerts(sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<LibraryStore>(), sp.GetRequiredService<SiteClients>()));
+        services.AddSingleton(sp => new DownloadCleanup(sp.GetRequiredService<DownloadManager>(), sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<LibraryStore>()));
         Provider = services.BuildServiceProvider();
         await Get<DesktopSettings>().LoadAsync();
 

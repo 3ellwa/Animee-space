@@ -186,9 +186,7 @@ public sealed partial class PlayerPage : Page
             try
             {
                 _title = (await sites[_request.Site].GetTitleAsync(_request.Id)).Value;
-                _match = new AnimeTitle(_title.Id,
-                    new[] { _title.Name, _title.NameRomaji, _title.NameNative }.Where(n => !string.IsNullOrWhiteSpace(n)).Cast<string>().Distinct().ToList(),
-                    _title.Year, _title.Format, _title.Episodes, string.Equals(_title.Status, "FINISHED", StringComparison.OrdinalIgnoreCase));
+                _match = DownloadActions.MatchFor(_title);
             }
             catch (ApiException) when (saved is not null)
             {

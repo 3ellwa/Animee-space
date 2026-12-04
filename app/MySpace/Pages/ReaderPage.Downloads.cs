@@ -18,15 +18,7 @@ public sealed partial class ReaderPage
     {
         if (_current is null) return;
         var record = ChapterDownload(_current.Number);
-        (string glyph, string? text, string tip) = record?.State switch
-        {
-            null => ("", null, "Download to read offline"),
-            DownloadState.Done => ("", null, "Downloaded: reads from this PC"),
-            DownloadState.Downloading => ("", $"{record.Fraction:P0}", "Downloading"),
-            DownloadState.Queued => ("", "Waiting", "Waiting for other downloads"),
-            DownloadState.Paused => ("", "Paused", "Download paused"),
-            _ => ("", "Failed", record.Error ?? "The download failed"),
-        };
+        var (glyph, text, tip) = DownloadActions.Look(record, reading: true);
         DownloadIcon.Glyph = glyph;
         DownloadText.Text = text ?? "";
         DownloadText.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;

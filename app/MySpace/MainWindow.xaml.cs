@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using MySpace.Core.Account;
+using MySpace.Core.Downloads;
 using MySpace.Core.Sites;
 using MySpace.Dialogs;
 using MySpace.Pages;
@@ -54,6 +55,7 @@ public sealed partial class MainWindow : Window
         _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this),
             Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), ShowFromTray, Quit);
         if (settings.CloseToTray || _hidden) _tray.Show();
+        AppServices.Get<DownloadManager>().Idle += OnDownloadsIdle;
         settings.Changed += () => Ui.Post(() =>
         {
             if (settings.CloseToTray || _hidden) _tray.Show();
@@ -68,6 +70,16 @@ public sealed partial class MainWindow : Window
             {
                 e.Cancel = true;
                 HideToTray();
+                return;
+            }
+            // Closing mid-download: finish in the tray, then quit by itself.
+            if (!_quitting && !_flushedOnClose && AppServices.IsReady && AppServices.Get<DownloadManager>().IsBusy)
+            {
+                e.Cancel = true;
+                _quitWhenDownloaded = true;
+                HideToTray();
+                EpisodeAlerts.ShowStillDownloading();
+                Log.Info("closing: downloads still running; in the tray until they finish");
                 return;
             }
             if (_flushedOnClose) return;
@@ -87,6 +99,17 @@ public sealed partial class MainWindow : Window
     private TrayIcon? _tray;
     private bool _hidden = Program.StartedInBackground;
     private bool _quitting;
+    /// <summary>Closed while downloading: quit when the downloads are done (unless the window comes back).</summary>
+    private bool _quitWhenDownloaded;
+
+    private void OnDownloadsIdle() => Ui.Post(() =>
+    {
+        if (_quitWhenDownloaded && _hidden && !_quitting)
+        {
+            Log.Info("downloads done; quitting as asked when the window was closed");
+            Quit();
+        }
+    });
     private Site _browsing = Site.Animee;
 
     /// <summary>Out of sight in the tray: what was playing stops (and is saved), Discord shows nothing.</summary>
@@ -106,6 +129,7 @@ public sealed partial class MainWindow : Window
     {
         var wasHidden = _hidden;
         _hidden = false;
+        _quitWhenDownloaded = false;
         AppWindow.Show();
         Activate();
         if (!AppServices.IsReady) return;

@@ -51,6 +51,8 @@ public sealed class EpisodeAlerts : IDisposable
             App.MainWindow?.RestartForUpdate();
         else if (arguments.ContainsKey("library"))
             Navigation.GoSection(typeof(Pages.LibraryPage));
+        else if (arguments.ContainsKey("downloads"))
+            Navigation.GoSection(typeof(Pages.DownloadsPage));
     }
 
     public async Task CheckAsync()
@@ -155,6 +157,30 @@ public sealed class EpisodeAlerts : IDisposable
             .AddArgument("update", version)
             .AddText($"{AppInfo.Name} {version} is ready")
             .AddText("Click to restart into it now, or it installs next time you quit."));
+    }
+
+    /// <summary>"Episode 3 of Frieren is downloaded", or a batch: click to open Downloads.</summary>
+    public static void ShowDownloadsFinished(IReadOnlyList<Core.Downloads.DownloadRecord> finished)
+    {
+        if (!Program.NotificationsRegistered || finished.Count == 0) return;
+        var titles = finished.Select(r => r.TitleName).Distinct().ToList();
+        var builder = new AppNotificationBuilder().AddArgument("downloads", "1");
+        if (finished.Count == 1)
+            builder.AddText($"{finished[0].Label} is downloaded").AddText($"{finished[0].TitleName}: ready to {(finished[0].Kind == Core.Downloads.DownloadKind.Chapter ? "read" : "watch")} offline.");
+        else
+            builder.AddText($"{finished.Count} downloads finished")
+                .AddText(string.Join(", ", titles.Take(3)) + (titles.Count > 3 ? " and more" : "") + ": ready offline.");
+        Show(builder);
+    }
+
+    /// <summary>The window was closed mid-download: say where the app went.</summary>
+    public static void ShowStillDownloading()
+    {
+        if (!Program.NotificationsRegistered) return;
+        Show(new AppNotificationBuilder()
+            .AddArgument("downloads", "1")
+            .AddText("Still downloading")
+            .AddText($"{AppInfo.Name} finishes your downloads in the tray, then closes. Click to see them."));
     }
 
     private static void Show(AppNotificationBuilder builder)

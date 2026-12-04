@@ -64,7 +64,9 @@ public sealed class EpisodeDownloader(HttpClient http)
             var media = await GetMediaAsync(audio[i].Uri, headers, ct).ConfigureAwait(false);
             var name = $"audio{i}";
             jobs.Add((media, name));
-            var language = audio[i].Language ?? "und";
+            // Some streams name the track but leave out its language ("Default", "English").
+            var language = audio[i].Language ?? LanguageFromName(audio[i].Name)
+                ?? (audio.Count == 1 && !stream.HasDubAudio ? "jpn" : "und");
             audioLines.Add((audio[i].Name, language, name + ".m3u8", IsJapanese(language) || (audio.Count == 1)));
         }
         if (audioLines.Count > 0 && !audioLines.Any(a => a.IsDefault)) audioLines[0] = audioLines[0] with { IsDefault = true };
@@ -127,11 +129,20 @@ public sealed class EpisodeDownloader(HttpClient http)
         var inGroup = all.Where(a => group is null || a.Group == group).ToList();
         if (inGroup.Count == 0) return [];
         var picked = new List<HlsAudioRendition>();
-        if (inGroup.FirstOrDefault(a => IsJapanese(a.Language)) is { } ja) picked.Add(ja);
-        if (inGroup.FirstOrDefault(a => IsEnglish(a.Language)) is { } en) picked.Add(en);
+        string? Lang(HlsAudioRendition a) => a.Language ?? LanguageFromName(a.Name);
+        if (inGroup.FirstOrDefault(a => IsJapanese(Lang(a))) is { } ja) picked.Add(ja);
+        if (inGroup.FirstOrDefault(a => IsEnglish(Lang(a))) is { } en) picked.Add(en);
         if (picked.Count == 0) picked.Add(inGroup.FirstOrDefault(a => a.IsDefault) ?? inGroup[0]);
         return picked;
     }
+
+    /// <summary>The language a track's name says, for tracks without a LANGUAGE attribute.</summary>
+    internal static string? LanguageFromName(string? name) => name?.Trim().ToLowerInvariant() switch
+    {
+        "japanese" or "日本語" or "jpn" or "ja" => "jpn",
+        "english" or "eng" or "en" or "english dub" => "eng",
+        _ => null,
+    };
 
     internal static bool IsEnglish(string? lang) => lang is not null && lang.StartsWith("en", StringComparison.OrdinalIgnoreCase);
     internal static bool IsJapanese(string? lang) => lang is not null && (lang.StartsWith("ja", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("jp", StringComparison.OrdinalIgnoreCase));

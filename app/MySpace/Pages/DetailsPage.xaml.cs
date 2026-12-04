@@ -60,6 +60,7 @@ public sealed partial class DetailsPage : Page
         };
         Bindings.Update();
         BuildLibraryMenus(site);
+        StartDownloads();
         await Task.WhenAll(ViewModel.LoadAsync(), ShowLibraryAsync());
     }
 
@@ -72,7 +73,8 @@ public sealed partial class DetailsPage : Page
 
     private void OnEpisodePrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (args.Element is not Button button || button.Tag is not int number) return;
+        if (args.Element is not Grid { Children: [Button button, Button download] } || button.Tag is not int number) return;
+        PrepareDownloadButton(download, number);
         button.IsEnabled = CanPlay;
         var watched = _entry?.WatchedEpisodes.Contains(number) == true;
         button.Opacity = watched ? 0.6 : 1;

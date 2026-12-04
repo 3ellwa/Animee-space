@@ -160,6 +160,7 @@ public sealed partial class ReaderPage : Page
             if (files.Count == saved.Pages.Count && files.Count > 0) return files;
             Log.Warn($"reader: chapter {saved.Number}'s download is missing pages; loading it online");
             _local = null;
+            UpdateButtons();
         }
         return (await _site.GetChapterPagesAsync($"{_request.Id}:{_current!.Number}", _fullQuality, fresh, ct)).Value.Pages;
     }
@@ -198,14 +199,7 @@ public sealed partial class ReaderPage : Page
         return i >= 0 && n >= 0 && n < _chapters.Count ? _chapters[n] : null;
     }
 
-    private static string Credit(Episode chapter)
-    {
-        var parts = new List<string> { chapter.ShortLabel };
-        if (!string.IsNullOrWhiteSpace(chapter.Name) && chapter.Name != chapter.ShortLabel && chapter.Name != $"Chapter {chapter.Chapter}") parts.Add(chapter.Name!);
-        if (chapter.Groups.Count > 0) parts.Add($"Scanlated by {string.Join(", ", chapter.Groups)}");
-        parts.Add("via MangaDex");
-        return string.Join(" · ", parts);
-    }
+    private static string Credit(Episode chapter) => DownloadActions.ChapterCredit(chapter);
 
     // ---------- drawing ----------
 
@@ -332,7 +326,12 @@ public sealed partial class ReaderPage : Page
     {
         ModeButton.Content = _scrollMode ? "Scroll" : "Pages";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeButton, _scrollMode ? "Reading mode: scroll" : "Reading mode: pages");
-        QualityButton.Content = _fullQuality ? "Full quality" : "Data saver";
+        // A downloaded chapter reads from this PC at the quality it was saved at; the switch only
+        // changes chapters read online (and new downloads).
+        QualityButton.Content = _local is { } saved ? (saved.FullQuality ? "Downloaded · full quality" : "Downloaded · data saver")
+            : _fullQuality ? "Full quality" : "Data saver";
+        QualityButton.IsEnabled = _local is null;
+        ToolTipService.SetToolTip(QualityButton, _local is null ? "Smaller images load faster and use less data" : "This chapter reads from the copy on this PC");
         PrevButton.IsEnabled = Neighbour(-1) is not null;
         NextButton.IsEnabled = Neighbour(1) is not null;
     }

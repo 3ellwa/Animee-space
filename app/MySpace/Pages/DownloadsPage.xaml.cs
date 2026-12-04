@@ -142,9 +142,7 @@ public sealed partial class DownloadsPage : Page
             _record = record;
             _name.Text = record.Label;
             var quality = record.Kind == DownloadKind.Episode && record.Height is { } h ? $"{h}p · " : "";
-            var audio = record.Kind != DownloadKind.Episode || !record.IsDone ? ""
-                : record.SourceId == "anime4up" ? "Arabic subtitles · "
-                : record.HasDub ? "Japanese and English audio · " : "Japanese audio · ";
+            var audio = record.Kind != DownloadKind.Episode || !record.IsDone ? "" : record.AudioSummary + " · ";
             _state.Text = record.State switch
             {
                 DownloadState.Done => $"{quality}{audio}{Size(record.Bytes)}",

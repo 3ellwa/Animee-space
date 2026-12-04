@@ -44,6 +44,8 @@ public partial class App : Application
         AppServices.Get<EpisodeAlerts>().Start();
         var updates = AppServices.Get<Updates>();
         updates.Ready += version => EpisodeAlerts.ShowUpdateReady(version);
+        AppServices.Get<Core.Downloads.DownloadManager>().BatchFinished += EpisodeAlerts.ShowDownloadsFinished;
+        AppServices.Get<DownloadCleanup>().Start();
         updates.Start();
         if (fromNotification && activation.Data is AppNotificationActivatedEventArgs clicked)
             EpisodeAlerts.Open(clicked.Arguments);

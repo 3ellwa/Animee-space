@@ -56,6 +56,23 @@ public sealed class DownloadManager
     /// <summary>Downloads were added or removed.</summary>
     public event Action? ListChanged;
 
+    /// <summary>
+    /// The queue has nothing left to do, and these finished since it last had nothing to do
+    /// (one notice for a batch, not one per episode). Not raised when none finished.
+    /// </summary>
+    public event Action<IReadOnlyList<DownloadRecord>>? BatchFinished;
+
+    private readonly List<DownloadRecord> _finishedInBatch = [];
+
+    /// <summary>The queue has nothing left to download (what's left is done, paused or failed).</summary>
+    public event Action? Idle;
+
+    /// <summary>True while something is downloading or waiting to.</summary>
+    public bool IsBusy
+    {
+        get { lock (_gate) return _running is not null || _items.Any(r => r.State == DownloadState.Queued); }
+    }
+
     public IReadOnlyList<DownloadRecord> Items
     {
         get { lock (_gate) return [.. _items.Select(r => r.Copy())]; }
@@ -173,6 +190,39 @@ public sealed class DownloadManager
         ListChanged?.Invoke();
     }
 
+    /// <summary>Stops everything and removes every download.</summary>
+    public async Task DeleteAllAsync()
+    {
+        foreach (var record in Items) await DeleteAsync(record).ConfigureAwait(false);
+        lock (_gate) _finishedInBatch.Clear();
+    }
+
+    /// <summary>
+    /// Removes finished downloads of episodes and chapters that have been marked watched (or read)
+    /// for at least <paramref name="after"/>. The first time one is seen watched, the time is
+    /// noted; it goes on a later run. Returns how many were removed.
+    /// </summary>
+    public async Task<int> CleanUpWatchedAsync(Func<DownloadRecord, Task<bool>> isWatched, TimeSpan after, DateTimeOffset now)
+    {
+        var removed = 0;
+        foreach (var copy in Items.Where(r => r.IsDone))
+        {
+            var watched = await isWatched(copy).ConfigureAwait(false);
+            DownloadRecord? record;
+            var remove = false;
+            lock (_gate)
+            {
+                record = _items.FirstOrDefault(r => r.Folder == copy.Folder);
+                if (record is null) continue;
+                if (!watched) { if (record.WatchedSince is not null) { record.WatchedSince = null; Save(record); } continue; }
+                if (record.WatchedSince is null) { record.WatchedSince = now; Save(record); }
+                else remove = now - record.WatchedSince.Value >= after;
+            }
+            if (remove) { await DeleteAsync(record).ConfigureAwait(false); removed++; }
+        }
+        return removed;
+    }
+
     private void Control(DownloadRecord which, Action<DownloadRecord> change)
     {
         DownloadRecord? record;
@@ -233,7 +283,15 @@ public sealed class DownloadManager
                         _runningTask = task;
                     }
                 }
-                if (next is null) { await _wake.WaitAsync().ConfigureAwait(false); continue; }
+                if (next is null)
+                {
+                    List<DownloadRecord> finished;
+                    lock (_gate) { finished = [.. _finishedInBatch]; _finishedInBatch.Clear(); }
+                    if (finished.Count > 0) BatchFinished?.Invoke(finished);
+                    Idle?.Invoke();
+                    await _wake.WaitAsync().ConfigureAwait(false);
+                    continue;
+                }
                 Changed?.Invoke(Copy(next));
                 await task!.ConfigureAwait(false);
                 lock (_gate) { _running = null; _runningCts = null; _runningTask = null; }
@@ -283,7 +341,7 @@ public sealed class DownloadManager
                 CopyResults(work, record);
                 record.State = DownloadState.Done;
                 record.Finished = DateTimeOffset.UtcNow;
-                if (_items.Contains(record)) Save(record);
+                if (_items.Contains(record)) { Save(record); _finishedInBatch.Add(record.Copy()); }
             }
             _log($"downloads: {record.Site} {record.TitleId} {record.Kind} {record.Number} done ({record.Bytes >> 20} MB)", null);
         }
