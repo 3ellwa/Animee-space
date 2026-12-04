@@ -30,18 +30,6 @@
                     Content="See all"
                     Style="{StaticResource QuietButtonStyle}"
                     Visibility="Collapsed" />
-                <Button
-                    AutomationProperties.Name="Scroll left"
-                    Click="OnScrollLeft"
-                    Style="{StaticResource QuietButtonStyle}">
-                    <FontIcon FontSize="12" Glyph="&#xE76B;" />
-                </Button>
-                <Button
-                    AutomationProperties.Name="Scroll right"
-                    Click="OnScrollRight"
-                    Style="{StaticResource QuietButtonStyle}">
-                    <FontIcon FontSize="12" Glyph="&#xE76C;" />
-                </Button>
             </StackPanel>
         </Grid>
 
@@ -62,13 +50,9 @@
                 Text="Nothing here right now."
                 Visibility="{x:Bind Row.IsEmpty, Mode=OneWay}" />
 
-            <ScrollViewer
-                x:Name="Scroller"
-                HorizontalScrollBarVisibility="Hidden"
-                HorizontalScrollMode="Enabled"
-                VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled">
-                <ItemsRepeater ItemsSource="{x:Bind Row.Titles, Mode=OneWay}">
+            <controls:SideScroller>
+                <controls:SideScroller.Body>
+                    <ItemsRepeater ItemsSource="{x:Bind Row.Titles, Mode=OneWay}">
                     <ItemsRepeater.Layout>
                         <StackLayout Orientation="Horizontal" Spacing="16" />
                     </ItemsRepeater.Layout>
@@ -78,7 +62,8 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-            </ScrollViewer>
+                </controls:SideScroller.Body>
+            </controls:SideScroller>
         </Grid>
     </StackPanel>
 </UserControl>

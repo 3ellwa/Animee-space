@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="MySpace.Controls.SideScroller"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <!--
+            The row arrows streaming apps use (Netflix, Prime Video, Apple TV): a full-height strip
+            at each edge with a chevron, over the cards, shown while the mouse is on the row.
+        -->
+        <Style x:Key="EdgeArrowStyle" TargetType="Button">
+            <Setter Property="Width" Value="52" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#B3000000" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                            <ContentPresenter
+                                x:Name="Icon"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding Content}"
+                                Foreground="{TemplateBinding Foreground}"
+                                RenderTransformOrigin="0.5,0.5">
+                                <ContentPresenter.RenderTransform>
+                                    <ScaleTransform x:Name="IconScale" />
+                                </ContentPresenter.RenderTransform>
+                            </ContentPresenter>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Root.Background" Value="#D9000000" />
+                                            <Setter Target="IconScale.ScaleX" Value="1.25" />
+                                            <Setter Target="IconScale.ScaleY" Value="1.25" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="Root.Background" Value="#E6000000" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid PointerEntered="OnPointerEntered" PointerExited="OnPointerExited">
+        <ScrollViewer
+            x:Name="Scroller"
+            HorizontalScrollBarVisibility="Hidden"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            ViewChanged="OnViewChanged">
+            <ContentPresenter x:Name="Presenter" />
+        </ScrollViewer>
+        <Button
+            x:Name="LeftButton"
+            HorizontalAlignment="Left"
+            AutomationProperties.Name="Show earlier"
+            Click="OnLeft"
+            Style="{StaticResource EdgeArrowStyle}"
+            Visibility="Collapsed">
+            <FontIcon FontSize="22" Glyph="&#xE76B;" />
+        </Button>
+        <Button
+            x:Name="RightButton"
+            HorizontalAlignment="Right"
+            AutomationProperties.Name="Show more"
+            Click="OnRight"
+            Style="{StaticResource EdgeArrowStyle}"
+            Visibility="Collapsed">
+            <FontIcon FontSize="22" Glyph="&#xE76C;" />
+        </Button>
+    </Grid>
+</UserControl>

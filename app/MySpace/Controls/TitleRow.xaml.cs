@@ -46,13 +46,4 @@ public sealed partial class TitleRow : UserControl
     }
 
     private void OnSeeAll(object sender, RoutedEventArgs e) => _seeAll?.Invoke();
-
-    private void OnScrollLeft(object sender, RoutedEventArgs e) => ScrollBy(-1);
-    private void OnScrollRight(object sender, RoutedEventArgs e) => ScrollBy(1);
-
-    private void ScrollBy(int direction)
-    {
-        var step = Math.Max(300, Scroller.ViewportWidth * 0.85);
-        Scroller.ChangeView(Math.Max(0, Scroller.HorizontalOffset + direction * step), null, null);
-    }
 }

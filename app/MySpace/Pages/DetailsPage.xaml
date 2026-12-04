@@ -189,7 +189,7 @@
                     <!-- Other entries in the franchise (animee) -->
                     <StackPanel Spacing="12" Visibility="{x:Bind HasRelatedSeasons, Mode=OneWay}">
                         <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Seasons &amp; entries" />
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                        <controls:SideScroller><controls:SideScroller.Body>
                             <ItemsRepeater Margin="0,0,0,12" ItemsSource="{x:Bind ViewModel.RelatedSeasons}">
                                 <ItemsRepeater.Layout>
                                     <StackLayout Orientation="Horizontal" Spacing="12" />
@@ -221,7 +221,7 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                        </ScrollViewer>
+                        </controls:SideScroller.Body></controls:SideScroller>
                     </StackPanel>
 
                     <!-- Episodes / chapters -->
@@ -296,7 +296,7 @@
                     <!-- Cast -->
                     <StackPanel Spacing="12" Visibility="{x:Bind HasCast, Mode=OneWay}">
                         <TextBlock x:Name="CastTitle" Style="{StaticResource SectionTitleStyle}" Text="Characters" />
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                        <controls:SideScroller><controls:SideScroller.Body>
                             <ItemsRepeater Margin="0,0,0,12" ItemsSource="{x:Bind ViewModel.Cast}">
                                 <ItemsRepeater.Layout>
                                     <StackLayout Orientation="Horizontal" Spacing="18" />
@@ -313,13 +313,13 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                        </ScrollViewer>
+                        </controls:SideScroller.Body></controls:SideScroller>
                     </StackPanel>
 
                     <!-- Related titles -->
                     <StackPanel Spacing="12" Visibility="{x:Bind HasRelated, Mode=OneWay}">
                         <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Related" />
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                        <controls:SideScroller><controls:SideScroller.Body>
                             <ItemsRepeater Margin="0,0,0,12" ItemsSource="{x:Bind ViewModel.Related}">
                                 <ItemsRepeater.Layout>
                                     <StackLayout Orientation="Horizontal" Spacing="16" />
@@ -330,13 +330,13 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                        </ScrollViewer>
+                        </controls:SideScroller.Body></controls:SideScroller>
                     </StackPanel>
 
                     <!-- More like this -->
                     <StackPanel Spacing="12" Visibility="{x:Bind HasRecommendations, Mode=OneWay}">
                         <TextBlock Style="{StaticResource SectionTitleStyle}" Text="More like this" />
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                        <controls:SideScroller><controls:SideScroller.Body>
                             <ItemsRepeater Margin="0,0,0,12" ItemsSource="{x:Bind ViewModel.Recommendations}">
                                 <ItemsRepeater.Layout>
                                     <StackLayout Orientation="Horizontal" Spacing="16" />
@@ -347,7 +347,7 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                        </ScrollViewer>
+                        </controls:SideScroller.Body></controls:SideScroller>
                     </StackPanel>
 
                     <TextBlock

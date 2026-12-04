@@ -19,16 +19,27 @@ public static class Log
         // Errors are bugs: keep where they happened (the stack, and any inner exception).
         if (level == "ERROR" && error is not null) line += Environment.NewLine + "    " + error.ToString().Replace("\n", "\n    ");
         System.Diagnostics.Debug.WriteLine(line);
+        lock (Gate)
+        {
+            // The day's file, or, when something else holds it locked, a file of this run's own:
+            // lines are never silently lost. A log that can't be written must never break the app.
+            var day = $"{DateTime.Now:yyyy-MM-dd}";
+            if (!TryAppend($"{day}.log", line)) TryAppend($"{day}-{Environment.ProcessId}.log", line);
+        }
+    }
+
+    private static bool TryAppend(string file, string line)
+    {
         try
         {
-            lock (Gate)
-            {
-                Directory.CreateDirectory(Folder);
-                File.AppendAllText(Path.Combine(Folder, $"{DateTime.Now:yyyy-MM-dd}.log"), line + Environment.NewLine);
-            }
+            Directory.CreateDirectory(Folder);
+            using var stream = new FileStream(Path.Combine(Folder, file), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            using var writer = new StreamWriter(stream);
+            writer.WriteLine(line);
+            return true;
         }
-        catch (IOException) { /* a log that can't be written must never break the app */ }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     public static void PruneOldFiles()
