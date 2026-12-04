@@ -11,6 +11,12 @@
     </application>
   </compatibility>
   
+  <!-- The player's audio boost (MySpaceAudio\BoostEffect.cpp), loaded by Windows' media player by
+       name. Registered here instead of in the registry, so nothing is installed system-wide. -->
+  <file name="MySpaceAudio.dll">
+    <activatableClass name="MySpaceAudio.BoostEffect" threadingModel="both" xmlns="urn:schemas-microsoft-com:winrt.v1" />
+  </file>
+
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>

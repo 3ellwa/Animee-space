@@ -298,7 +298,8 @@ public sealed partial class PlayerPage : Page
         item.TimedMetadataTracksChanged += (_, _) => _ui.TryEnqueue(BuildSubtitleList);
 
         var opened = new TaskCompletionSource<bool>();
-        var player = new MediaPlayer { AutoPlay = true, Volume = _settings.Volume, IsMuted = _settings.Muted };
+        var player = new MediaPlayer { AutoPlay = true, Volume = Math.Min(_settings.Volume, 1), IsMuted = _settings.Muted };
+        AttachBoost(player);
         player.CommandManager.NextBehavior.EnablingRule = MediaCommandEnablingRule.Always;
         player.CommandManager.PreviousBehavior.EnablingRule = MediaCommandEnablingRule.Always;
         player.CommandManager.NextReceived += (_, e) => { e.Handled = true; _ui.TryEnqueue(() => GoTo(NextEpisode())); };
@@ -1085,12 +1086,49 @@ public sealed partial class PlayerPage : Page
     private void OnBack10(object sender, RoutedEventArgs e) => Seek(-10);
     private void OnForward10(object sender, RoutedEventArgs e) => Seek(10);
 
+    // ---------- volume and audio boost ----------
+    // One level from 0 to 2 (200%): up to 1 it's the player's own volume; above 1 the player stays
+    // at full volume and the boost effect (MySpaceAudio.dll, see app.manifest) adds the gain.
+
+    private const string BoostEffect = "MySpaceAudio.BoostEffect";
+    private const double MaxLevel = 2;
+    private readonly Windows.Foundation.Collections.PropertySet _boost = new() { ["Gain"] = 1.0 };
+    private bool _boostWorks = true;
+    private double _level = 1;
+
+    private void AttachBoost(MediaPlayer player)
+    {
+        _level = _boostWorks ? Math.Clamp(_settings.Volume, 0, MaxLevel) : Math.Min(_settings.Volume, 1);
+        _boost["Gain"] = Math.Max(1, _level);
+        if (!_boostWorks) return;
+        try { player.AddAudioEffect(BoostEffect, effectOptional: true, _boost); }
+        catch (Exception error)
+        {
+            // Without it the volume simply tops out at 100%.
+            _boostWorks = false;
+            _level = Math.Min(_level, 1);
+            Log.Warn("player: audio boost unavailable", error);
+        }
+        VolumeSlider.Maximum = _boostWorks ? MaxLevel * 100 : 100;
+    }
+
+    private void SetLevel(double level)
+    {
+        if (_player is null) return;
+        _level = Math.Clamp(Math.Round(level, 2), 0, _boostWorks ? MaxLevel : 1);
+        _boost["Gain"] = Math.Max(1, _level);
+        _player.IsMuted = false;
+        _player.Volume = Math.Min(_level, 1);
+        ShowVolume();
+    }
+
+    private string LevelText() => $"{(int)Math.Round(_level * 100)}%{(_level > 1 ? " (boost)" : "")}";
+
     private void SetVolume(double delta)
     {
         if (_player is null) return;
-        _player.IsMuted = false;
-        _player.Volume = Math.Clamp(Math.Round(_player.Volume + delta, 2), 0, 1);
-        ShowFeedback(VolumeGlyph(), $"{(int)Math.Round(_player.Volume * 100)}%");
+        SetLevel(_level + delta);
+        ShowFeedback(VolumeGlyph(), LevelText());
     }
 
     private void OnMute(object sender, RoutedEventArgs e) => ToggleMute();
@@ -1099,11 +1137,11 @@ public sealed partial class PlayerPage : Page
     {
         if (_player is null) return;
         _player.IsMuted = !_player.IsMuted;
-        ShowFeedback(VolumeGlyph(), _player.IsMuted ? "Muted" : $"{(int)Math.Round(_player.Volume * 100)}%");
+        ShowFeedback(VolumeGlyph(), _player.IsMuted ? "Muted" : LevelText());
     }
 
-    private string VolumeGlyph() => _player is null || _player.IsMuted || _player.Volume == 0 ? ""
-        : _player.Volume < 0.34 ? "" : _player.Volume < 0.67 ? "" : "";
+    private string VolumeGlyph() => _player is null || _player.IsMuted || _level == 0 ? ""
+        : _level < 0.34 ? "" : _level < 0.67 ? "" : "";
 
     private bool _syncingVolume;
 
@@ -1111,14 +1149,21 @@ public sealed partial class PlayerPage : Page
     private void ShowVolume()
     {
         if (_player is null) return;
+        // Changed outside the app (Windows' media controls): that's the new level, boost off.
+        if (Math.Abs(_player.Volume - Math.Min(_level, 1)) > 0.005)
+        {
+            _level = _player.Volume;
+            _boost["Gain"] = 1.0;
+        }
         VolumeIcon.Glyph = VolumeGlyph();
         AutomationProperties.SetName(MuteButton, _player.IsMuted ? "Unmute" : "Mute");
+        ToolTipService.SetToolTip(VolumePill, _level > 1 ? $"Boosted to {(int)Math.Round(_level * 100)}%" : null);
         _syncingVolume = true;
-        VolumeSlider.Value = Math.Round(_player.Volume * 100);
+        VolumeSlider.Value = Math.Round(_level * 100);
         _syncingVolume = false;
-        if (_settings.Volume != _player.Volume || _settings.Muted != _player.IsMuted)
+        if (_settings.Volume != _level || _settings.Muted != _player.IsMuted)
         {
-            _settings.Volume = _player.Volume;
+            _settings.Volume = _level;
             _settings.Muted = _player.IsMuted;
             SaveSettingsSoon();
         }
@@ -1127,8 +1172,7 @@ public sealed partial class PlayerPage : Page
     private void OnVolumeSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (_syncingVolume || _player is null) return;
-        _player.IsMuted = false;
-        _player.Volume = e.NewValue / 100;
+        SetLevel(e.NewValue / 100);
     }
 
     private void OnVolumeEntered(object sender, PointerRoutedEventArgs e) { VolumeSlider.Width = 90; VolumeSlider.Opacity = 1; }

@@ -55,3 +55,6 @@ Generated\ Files/
 
 # Installer output (pack.ps1)
 releases/
+
+# Native audio boost build output (MySpaceAudio\build.ps1)
+MySpaceAudio/bin/

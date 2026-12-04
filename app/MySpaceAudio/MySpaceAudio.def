@@ -1,0 +1,4 @@
+LIBRARY MySpaceAudio
+EXPORTS
+    DllGetActivationFactory = MySpaceDllGetActivationFactory PRIVATE
+    DllCanUnloadNow = MySpaceDllCanUnloadNow PRIVATE

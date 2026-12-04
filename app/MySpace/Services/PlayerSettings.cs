@@ -36,7 +36,7 @@ public sealed class PlayerSettings(LibraryStore store, AccountService account)
         SmartResume = await BoolAsync("player.resume") ?? true;
         Muted = await BoolAsync("player.muted") ?? false;
         Speed = Math.Clamp(await NumberAsync("player.speed") ?? 1, 0.25, 2);
-        Volume = Math.Clamp(await NumberAsync("player.volume") ?? 1, 0, 1);
+        Volume = Math.Clamp(await NumberAsync("player.volume") ?? 1, 0, 2); // above 1 = audio boost
         Aspect = await store.GetValueAsync("player.aspect") is { } a && a is "auto" or "16:9" or "4:3" or "21:9" or "fill" ? a : "auto";
         Quality = int.TryParse(await store.GetValueAsync("player.quality"), NumberStyles.None, CultureInfo.InvariantCulture, out var q) && q is > 0 and < 10000 ? q : null;
         Bandwidth = Math.Clamp(await NumberAsync("player.bandwidth") ?? 0, 0, 1e10);
