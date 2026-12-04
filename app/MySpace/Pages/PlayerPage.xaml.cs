@@ -346,6 +346,8 @@ public sealed partial class PlayerPage : Page
         _item = item;
         _source = source;
         _stream = stream;
+        _ownSubtitlesFirst = source.Id == AppServices.BorrowsSubtitles
+            || (source is DownloadedSource && EpisodeDownload(_episode)?.SourceId == AppServices.BorrowsSubtitles);
         Player.SetMediaPlayer(player);
 
         // Wait while video keeps arriving; give up after 25 s with nothing new (or 2 minutes in all).
@@ -393,49 +395,8 @@ public sealed partial class PlayerPage : Page
         _presenceTimer.Start();
         ShowChrome();
         Log.Info($"player: playing {source.Id} ep {_episode} {(_dub ? "dub" : "sub")}");
+        _ = BorrowSubtitlesAsync(source, stream, ct);
         return true;
-    }
-
-    /// <summary>Subtitle files are fetched by the app (the host wants its own headers) and handed to Windows.</summary>
-    private static async Task AddSubtitlesAsync(MediaSource media, PlaybackStream stream, CancellationToken ct)
-    {
-        if (stream.Subtitles.Count == 0) return;
-        var http = AppServices.Get<HttpClient>();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        var downloads = stream.Subtitles.Take(24).Select(async track =>
-        {
-            try
-            {
-                // Downloaded episodes keep their subtitles next to the video.
-                if (track.Url.IsFile) return (track, await File.ReadAllBytesAsync(track.Url.LocalPath, timeout.Token));
-                using var request = new HttpRequestMessage(HttpMethod.Get, track.Url);
-                foreach (var (name, value) in stream.Headers) request.Headers.TryAddWithoutValidation(name, value);
-                using var response = await http.SendAsync(request, timeout.Token);
-                if (!response.IsSuccessStatusCode) { Log.Warn($"subtitle {track.Label}: HTTP {(int)response.StatusCode}"); return null; }
-                var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
-                return (track, bytes);
-            }
-            catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
-            {
-                Log.Warn($"subtitle {track.Label} not loaded: {error.Message}");
-                return ((SubtitleTrack, byte[])?)null;
-            }
-        });
-        foreach (var result in await Task.WhenAll(downloads))
-        {
-            if (result is not var (track, bytes)) continue;
-            var memory = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            await memory.WriteAsync(bytes.AsBuffer());
-            memory.Seek(0);
-            var text = TimedTextSource.CreateFromStream(memory, track.Language);
-            text.Resolved += (_, e) =>
-            {
-                if (e.Error is not null) { Log.Warn($"subtitle {track.Label}: {e.Error.ErrorCode}"); return; }
-                foreach (var t in e.Tracks) t.Label = track.Label;
-            };
-            media.ExternalTimedTextSources.Add(text);
-        }
     }
 
     private void ClosePlayer()
@@ -447,6 +408,7 @@ public sealed partial class PlayerPage : Page
         _player?.Dispose();
         _player = null;
         _item = null;
+        ResetSubtitles();
         _adaptive = null;
         _stream = null;
         _variants = [];
@@ -556,57 +518,6 @@ public sealed partial class PlayerPage : Page
         if (want >= 0 && tracks.SelectedIndex != want) tracks.SelectedIndex = want;
         // Subtitles follow: on for Japanese audio, off for the dub.
         PickSubtitle(_dub ? null : PreferredSubtitle());
-    }
-
-    private int? PreferredSubtitle()
-    {
-        if (_item is null) return null;
-        var tracks = _item.TimedMetadataTracks;
-        for (var i = 0; i < tracks.Count; i++) if (IsEnglish(tracks[i].Language) || tracks[i].Label == "English") return i;
-        return tracks.Count > 0 ? 0 : null;
-    }
-
-    private int? ShownSubtitle()
-    {
-        var tracks = _item?.TimedMetadataTracks;
-        if (tracks is null) return null;
-        for (var i = 0; i < tracks.Count; i++)
-            if (tracks.GetPresentationMode((uint)i) == TimedMetadataTrackPresentationMode.PlatformPresented) return i;
-        return null;
-    }
-
-    private void BuildSubtitleList()
-    {
-        SubtitleList.Children.Clear();
-        var tracks = _item?.TimedMetadataTracks;
-        if (tracks is null || tracks.Count == 0)
-        {
-            SubtitleList.Children.Add(Row("Off", null, true, () => { }));
-            SubtitleList.Children.Add(PanelMessage(_dub ? "No subtitles with the dub on this server." : "This server sent no subtitles for this episode."));
-            UpdateCaptionsButton();
-            return;
-        }
-        var shown = ShownSubtitle();
-        if (!_dub && shown is null && !_subtitlesChosen) { PickSubtitle(PreferredSubtitle()); return; }
-        SubtitleList.Children.Add(Row("Off", null, shown is null, () => { _subtitlesChosen = true; PickSubtitle(null); }));
-        for (var i = 0; i < tracks.Count; i++)
-        {
-            var index = i;
-            var label = string.IsNullOrEmpty(tracks[i].Label) ? tracks[i].Language : tracks[i].Label;
-            SubtitleList.Children.Add(Row(label, null, shown == i, () => { _subtitlesChosen = true; PickSubtitle(index); }));
-        }
-        UpdateCaptionsButton();
-    }
-
-    private bool _subtitlesChosen;
-
-    private void PickSubtitle(int? index)
-    {
-        if (_item is null) return;
-        var tracks = _item.TimedMetadataTracks;
-        for (var i = 0; i < tracks.Count; i++)
-            tracks.SetPresentationMode((uint)i, i == index ? TimedMetadataTrackPresentationMode.PlatformPresented : TimedMetadataTrackPresentationMode.Disabled);
-        BuildSubtitleList();
     }
 
     private void UpdateCaptionsButton()
@@ -1341,6 +1252,8 @@ public sealed partial class PlayerPage : Page
             case VirtualKey.S when SkipButton.Visibility == Visibility.Visible: OnSkip(this, new RoutedEventArgs()); break;
             case VirtualKey.S when _embedActive: OnServerButton(this, new RoutedEventArgs()); break;
             case VirtualKey.C: ToggleSubtitles(); break;
+            case VirtualKey.G: MoveSubtitles(-0.25); break;
+            case VirtualKey.H: MoveSubtitles(0.25); break;
             case VirtualKey.Home: SeekTo(0); break;
             case VirtualKey.End: SeekTo(1); break;
             case (VirtualKey)190 when shift: SetSpeed(_settings.Speed + 0.25); ShowFeedback("", SpeedLabel(_settings.Speed)); break; // >

@@ -1,6 +1,7 @@
 namespace MySpace.Core.Playback;
 
-public sealed record SubtitleTrack(string Label, string Language, Uri Url);
+/// <summary>A subtitle file. <paramref name="Headers"/>: what its host wants, when not the stream's (borrowed files).</summary>
+public sealed record SubtitleTrack(string Label, string Language, Uri Url, IReadOnlyDictionary<string, string>? Headers = null);
 
 /// <summary>A part of the episode that can be skipped (opening, ending), in seconds.</summary>
 public sealed record SkipRange(string Kind, double Start, double End);

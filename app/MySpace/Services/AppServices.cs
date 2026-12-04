@@ -29,6 +29,9 @@ public static class AppServices
     public const string DownloadEpisodeSource = "kickassanime";
 
     /// <summary>Servers episodes can be downloaded from: Sora (Japanese + English) and Noor (Arabic subtitles).</summary>
+    /// <summary>The server whose episodes get Sora's subtitles added (it has only Arabic).</summary>
+    public const string BorrowsSubtitles = "anime4up";
+
     public static readonly IReadOnlySet<string> DownloadSources = new HashSet<string> { "kickassanime", "anime4up" };
 
     /// <summary>Downloaded episodes and chapters. Kept when the app is uninstalled, like the library.</summary>
@@ -68,19 +71,34 @@ public static class AppServices
             cinemee: SiteEmbedSource.Cinemee(sp.GetRequiredService<SiteClients>()[Site.Cinemee]),
             downloaded: new DownloadedSource(sp.GetRequiredService<DownloadFolder>(), Site.Animee)));
         services.AddSingleton(_ => new DownloadFolder(DownloadsFolder));
+        services.AddSingleton(sp => new SubtitleBorrower(sp.GetRequiredService<HttpClient>(), Path.Combine(DataFolder, "borrowed-subtitles")));
         services.AddSingleton(sp =>
         {
             var http = CreateDownloadClient();
             var sources = sp.GetRequiredService<PlaybackSources>();
             var sites = sp.GetRequiredService<SiteClients>();
             return new DownloadManager(sp.GetRequiredService<DownloadFolder>(), new EpisodeDownloader(http), new ChapterDownloader(http),
-                episodeStream: (record, ct) =>
+                episodeStream: async (record, ct) =>
                 {
                     // Episodes are downloaded only from the servers that send plain video (no web player).
                     var source = sources.For(Site.Animee).FirstOrDefault(s => s.Id == record.SourceId && DownloadSources.Contains(s.Id))
                         ?? throw new PlaybackException("Episodes can't be downloaded from this server.");
                     var match = record.Match?.ToAnimeTitle() ?? throw new PlaybackException("This download is missing its title details. Delete it and download again.");
-                    return source.GetStreamAsync(match, record.Number, dub: false, ct);
+                    var stream = await source.GetStreamAsync(match, record.Number, dub: false, ct);
+                    // Noor has only Arabic: Sora's subtitles for the episode are saved with it too.
+                    if (source.Id == BorrowsSubtitles && sources.For(Site.Animee).FirstOrDefault(s => s.Id == DownloadEpisodeSource) is { } sora)
+                    {
+                        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        limit.CancelAfter(TimeSpan.FromSeconds(45));
+                        try
+                        {
+                            var borrowed = await sp.GetRequiredService<SubtitleBorrower>().BorrowAsync(sora, match, record.Number, stream, limit.Token);
+                            if (borrowed.Count > 0) stream = stream with { Subtitles = [.. stream.Subtitles, .. borrowed] };
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { Log.Warn("downloads: borrowing subtitles took too long; saving without them"); }
+                        catch (IOException error) { Log.Warn("downloads: borrowed subtitles not saved", error); }
+                    }
+                    return stream;
                 },
                 chapterPages: async (record, fresh, ct) =>
                     (await sites[Site.Mangee].GetChapterPagesAsync($"{record.TitleId}:{record.Number}", record.FullQuality, fresh, ct)).Value.Pages,
@@ -98,6 +116,7 @@ public static class AppServices
         services.AddSingleton(sp => new DownloadCleanup(sp.GetRequiredService<DownloadManager>(), sp.GetRequiredService<DesktopSettings>(), sp.GetRequiredService<LibraryStore>()));
         Provider = services.BuildServiceProvider();
         await Get<DesktopSettings>().LoadAsync();
+        _ = Task.Run(() => Get<SubtitleBorrower>().Clean(TimeSpan.FromDays(2)));
 
         // Downloads interrupted when the app last closed carry on (read from disk off the UI thread).
         var downloads = Get<DownloadManager>();

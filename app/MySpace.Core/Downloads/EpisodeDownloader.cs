@@ -257,9 +257,16 @@ public sealed class EpisodeDownloader(HttpClient http)
             var file = Path.Combine(folder, name);
             try
             {
-                if (!File.Exists(file))
+                if (!File.Exists(file) && track.Url.IsFile)
                 {
-                    using var request = Request(track.Url, stream.Headers);
+                    // Borrowed from another server and already lined up (see SubtitleBorrower).
+                    var local = await File.ReadAllBytesAsync(track.Url.LocalPath, ct).ConfigureAwait(false);
+                    if (local.Length > 10 * 1024 * 1024 || !LooksLikeSubtitles(local)) continue;
+                    await File.WriteAllBytesAsync(file, local, ct).ConfigureAwait(false);
+                }
+                else if (!File.Exists(file))
+                {
+                    using var request = Request(track.Url, track.Headers ?? stream.Headers);
                     using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     limit.CancelAfter(StallTimeout);
                     using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);

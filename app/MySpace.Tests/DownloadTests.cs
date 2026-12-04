@@ -185,13 +185,16 @@ public sealed class DownloadTests : IDisposable
         var bad = new Host(u => u.AbsolutePath == "/v720/002.jpg" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>nope</html>") } : null);
         await Assert.ThrowsAsync<PlaybackException>(() => Downloader(bad).RunAsync(Stream(), record, null, CancellationToken.None));
         Assert.False(File.Exists(Path.Combine(record.Folder, "video", "0002.ts")));
-        Assert.True(File.Exists(Path.Combine(record.Folder, "video", "0001.ts")));
+        // (Pieces fetched alongside it may or may not have finished when it stopped.)
+        var kept = Directory.EnumerateFiles(record.Folder, "*.ts", SearchOption.AllDirectories).Count();
+        Assert.True(kept >= 1);
 
         // …and the next run only asks for what's missing.
         var good = new Host();
         await Downloader(good).RunAsync(Stream(), record, null, CancellationToken.None);
         var pieces = good.Asked.Where(u => u.AbsolutePath.EndsWith(".jpg", StringComparison.Ordinal)).ToList();
-        Assert.Single(pieces);
+        Assert.Equal(9 - kept, pieces.Count);
+        Assert.Contains(pieces, u => u.AbsolutePath == "/v720/002.jpg");
         Assert.Equal(9, record.PartsDone);
     }
 
