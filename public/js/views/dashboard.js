@@ -167,7 +167,7 @@ function editor(d) {
           ? c[k].join('; ')
           : k === 'storyOrders' && Array.isArray(c[k])
             ? c[k].map((x) => x.join(',')).join('; ')
-            : k === 'redirects'
+            : k === 'redirects' || k === 'posters'
               ? Object.entries(c[k] || {})
                   .map((x) => x.join('='))
                   .join(', ')
@@ -184,7 +184,7 @@ function editor(d) {
  ${field('news', 'Extra What’s New entry · 500 characters')}${field('newsAt', 'Publish news at', 'datetime-local')}
  ${SITE === 'mangee' ? '' : field('proposals', 'Missing titles to put to a vote · separate names with semicolons') + field('experiment', 'Homepage test name · blank stops test. B moves picks below Top 10') + field('storyOrders', 'Story chronology · IDs in order, separate franchises with semicolons')}
  <label>Site notice audience<select class="input" name="noticeDevice">${['', 'mobile', 'desktop', 'tv'].map((x) => '<option value="' + x + '" ' + (x === c.noticeDevice ? 'selected' : '') + '>' + (x || 'All devices') + '</option>').join('')}</select></label>
- <h4>Catalogue</h4>${field('hidden', 'Hide title IDs')}${field('redirects', 'Remap IDs · old=new, old=new')}
+ <h4>Catalogue</h4>${field('posters', 'Poster overrides · ID=https://image.tmdb.org/t/p/w500/file.jpg, …')}${field('hidden', 'Hide title IDs')}${field('redirects', 'Remap IDs · old=new, old=new')}
  <h4>Playback</h4><p>${esc(d.providers.map((p) => p.name + ' = ' + p.id).join(' · '))}</p>
  ${field('order', 'Priority · provider IDs in order')}${field('disabled', 'Pause provider IDs')}
  ${field('until', 'Resume providers and end maintenance', 'datetime-local')}
@@ -222,6 +222,53 @@ export function mount(host, operations, call) {
     const queue = document.createElement('section');
     queue.className = 'dash-box';
     operations.prepend(queue);
+    const issues = document.createElement('section');
+    issues.className = 'dash-box';
+    operations.prepend(issues);
+    async function review() {
+      try {
+        const { results } = await call('corrections');
+        issues.innerHTML =
+          '<h3>Catalogue corrections · ' +
+          esc(SITE) +
+          '</h3><p>Use Catalogue below to replace posters or remap duplicate IDs. Resolve after verifying the fix.</p>' +
+          (results
+            .map((r, i) => {
+              const id = Number(r.title_id);
+              return (
+                '<div class="guide-line"><a target="_blank" rel="noopener" href="/' +
+                (SITE === 'animee' ? 'anime' : id % 10 === 1 ? 'movie' : 'tv') +
+                '/' +
+                id +
+                '">' +
+                id +
+                '</a> ' +
+                esc(r.kind) +
+                ' × ' +
+                Number(r.n) +
+                ' · ' +
+                fmt(r.updated) +
+                ' <button class="chip" data-fix="' +
+                i +
+                '">Resolve</button></div>'
+              );
+            })
+            .join('') || '<p>No open issues.</p>');
+        issues.onclick = async (e) => {
+          const row = results[e.target.dataset.fix];
+          if (!row) return;
+          try {
+            await call('corrections', { id: row.title_id, kind: row.kind });
+            await review();
+          } catch (err) {
+            status.textContent = err.message;
+          }
+        };
+      } catch (err) {
+        issues.textContent = err.message;
+      }
+    }
+    review();
     async function refresh() {
       try {
         const { results = [] } = await call('community');
@@ -267,7 +314,7 @@ export function mount(host, operations, call) {
     clearInterval(interval);
   };
   onCleanup(stop);
-  async function load() {
+  async function load(light) {
     const ticket = ++version;
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
     const dates = $('#dash-dates').querySelectorAll('input');
@@ -279,9 +326,19 @@ export function mount(host, operations, call) {
     }
     status.textContent = 'Updating…';
     try {
-      const result = await call('dashboard?' + new URLSearchParams({ site: scope, start, end }));
+      const pulse = light === true && d?.scope === scope && d.start === start && d.end === end;
+      const result = await call(
+        'dashboard?' + new URLSearchParams({ site: scope, start, end, pulse: pulse ? '1' : '0' }),
+      );
       if (ticket !== version || !host.isConnected) return;
-      d = result;
+      d = pulse
+        ? {
+            ...d,
+            live: result.live,
+            peak: result.peak,
+            rows: [...d.rows.filter((x) => x.kind !== 'hourly'), ...result.hourly],
+          }
+        : result;
       paint();
     } catch (e) {
       if (ticket === version) status.textContent = e.message;
@@ -428,6 +485,20 @@ export function mount(host, operations, call) {
           'Last 7 days only. Includes unconfirmed starts.',
         ),
       Search: () =>
+        panel(
+          'Demand and availability',
+          table(
+            ['Query', 'Searches', 'No results', 'Followed by play'],
+            totals(of('search'))
+              .slice(0, 30)
+              .map((r) => [
+                r.label,
+                r.n,
+                ...['empty', 'converted'].map((k) => sum(of(k).filter((x) => x.label === r.label)) || '—'),
+              ]),
+          ),
+          'Small groups are suppressed. A match does not confirm playback.',
+        ) +
         tiles([
           ['Queries shown', total('search')],
           ['No results', total('empty')],
@@ -480,6 +551,14 @@ export function mount(host, operations, call) {
         panel('Page views', bars(totals(of('page')))) +
         panel('Page views by weekday and hour · Cairo', heatmap(d.heat)),
       Retention: () =>
+        panel(
+          'Returning browsers',
+          table(
+            ['Days', 'Ending ' + d.end, 'Prior period'],
+            (d.returns || []).map((r) => [r.days, r.currentN, r.previousN]),
+          ),
+          'Equal windows. Today may be incomplete.',
+        ) +
         panel(
           'Homepage to play',
           table(
@@ -541,6 +620,14 @@ export function mount(host, operations, call) {
         ),
       Servers: () =>
         panel(
+          'Daily server history',
+          table(
+            ['Day', 'Site', 'Server', 'Attempts', 'Failures'],
+            (d.serverDays || []).map((r) => [r.day, r.site, r.item, r.tries, r.failed]),
+          ),
+          'Up to 500 rows.',
+        ) +
+        panel(
           'Automatic server priority',
           table(
             ['Site', 'Server', 'Failure rate', 'Action', 'Checked'],
@@ -581,6 +668,19 @@ export function mount(host, operations, call) {
         ) +
         panel('Audio choices', bars(totals(of('language')))),
       Insights: () =>
+        (d.release
+          ? panel(
+              'Latest release · ' + d.release.details.slice(0, 8),
+              table(
+                ['Session start', 'Visitors', 'Starts'],
+                d.release.sides.map((r, i) => [i ? 'After' : 'Before', r.visitors, r.starts || 0]),
+              ),
+              num(d.release.seconds / 60) +
+                ' min each side of first detection at ' +
+                fmt(d.release.at) +
+                '. Includes sessions still in progress.',
+            )
+          : '') +
         notices +
         panel(
           'Weekly reports',
@@ -800,7 +900,7 @@ export function mount(host, operations, call) {
       load();
       interval = setInterval(
         () => {
-          if (!document.hidden && host.isConnected) load();
+          if (!document.hidden && host.isConnected) load(true);
         },
         k === 'Live' ? 10000 : 30000,
       );

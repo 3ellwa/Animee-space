@@ -1,3 +1,4 @@
+import {inspectEpisodes} from '../quality.js';
 // cinemee's catalogue: movies and TV from TMDB (api.themoviedb.org), returned in the same shape
 // as animee's anime catalogue (tenrai.js), so the same pages, lists, progress and sync work.
 //
@@ -279,19 +280,7 @@ export async function getEpisodes(rawId) {
       seasons.push(...await Promise.all(seasonNumbers.slice(i, i + 8).map((n) => request(`/tv/${raw.id}/season/${n}`).catch(() => null))));
     }
     const day = today();
-    const episodes = [];
-    for (const season of seasons) {
-      for (const ep of season?.episodes || []) {
-        if (!ep.air_date || ep.air_date > day) continue; // only what has aired can play
-        if (episodes.length >= 2000) break;
-        const number = episodes.length + 1;
-        episodes.push({
-          id: `${id}:${number}`, number, title: ep.name || `Episode ${ep.episode_number}`,
-          season: ep.season_number, episode: ep.episode_number, label: `S${ep.season_number} · E${ep.episode_number}`,
-          airDate: ep.air_date, isFiller: false, isRecap: false,
-        });
-      }
-    }
+    const {episodes,issues}=inspectEpisodes(raw,seasons,day,id);
     // An episode dated today that hasn't actually aired yet (TVmaze knows the hour) isn't out.
     let until = Date.now() + 30 * 60 * 1000;
     if (stillAiring(raw)) {
@@ -301,7 +290,7 @@ export async function getEpisodes(rawId) {
         until = Math.min(until, next.at + 60e3);
       }
     }
-    return { animeId: id, total: episodes.length, episodes, until };
+    return { animeId: id, total: episodes.length, episodes,...(issues.length?{issues}:{}), until:issues.length?Math.min(until,Date.now()+120000):until };
   })();
   episodeCache.set(id, { value: pending, expires: Date.now() + 30 * 60 * 1000 });
   if (episodeCache.size > 300) episodeCache.delete(episodeCache.keys().next().value);

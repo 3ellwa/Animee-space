@@ -14,7 +14,7 @@ export function levenshtein(a, b) {
   return row[b.length];
 }
 /** Lower case, punctuation to spaces: "Re:Zero!" -> "re zero". */
-export const squash = (value) => String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const squash = (value) => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u065fـ]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** Smallest edit distance between the query and any same-length stretch of any title. */
 export function closeness(query, titles) {
   const q = squash(query);

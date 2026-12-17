@@ -578,3 +578,14 @@ html:not([data-site='mangee']) .shelf-track > .loader:only-child {
     max-width: 100%;
   }
 }
+
+.preferences,.shelf-prefs {display:grid;gap:1rem;margin-block:1rem}
+.preferences label,.preferences summary,.comfort-actions summary{cursor:pointer}
+.preferences select{width:auto;max-width:100%}
+.shelf-prefs{grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))}
+.comfort-actions{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;margin-block:1rem}
+.art-missing{background:linear-gradient(140deg,#292637,#17171a)}
+.art-missing img[hidden],.shelf[hidden],.no-spoilers :is(.desc,#more,.hc-body p,.slide p,.ep-thumb,.ep-row img){display:none!important}
+html[dir=rtl] :is(.shelf-track,.player,#player,video,.time,.dash-chart){direction:ltr}
+html[dir=rtl] :is(.shelf-track .card,.preferences,.card-box,nav){direction:rtl;text-align:start}
+html[dir=rtl] :is(button,h2,h3,nav){letter-spacing:normal}

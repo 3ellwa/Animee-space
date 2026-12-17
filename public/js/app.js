@@ -14,11 +14,11 @@ import * as push from './push.js';
 import * as aniList from './anilist.js';
 import { BRAND, IS_CINEMEE, IS_MANGEE, SIBLING, WORDS } from './site.js';
 import { viewAccount } from './views/account.js';
-import { viewAdmin } from './views/admin.js';
+
 import { viewAZ, viewPick, viewSchedule } from './views/discover.js';
 import { showNews, viewMe, viewNew, viewRequests } from './views/hub.js';
 import { viewShared, viewStats, viewWatchlist } from './views/lists.js';
-import { viewSettings } from './views/settings.js';
+
 import { viewWatch } from './views/watch.js';
 import { viewRead } from './views/read.js';
 
@@ -110,13 +110,16 @@ export const plural = (n, word, many = `${word}s`) => `${Number(n).toLocaleStrin
 // Every card remembers its show, so the poster's save button can add it without another lookup.
 export const cardShows = new Map();
 export function card(a) {
-  if(metrics.config.hidden?.includes(String(a.id)))return '';
+  if(!a||metrics.config.hidden?.includes(String(a.id)))return '';
+  const replacement=metrics.config.posters?.[a.id];
+  if(replacement)a={...a,cover:replacement};
   if (a?.id) cardShows.set(String(a.id), a);
+  if(cardShows.size>2500)cardShows.delete(cardShows.keys().next().value);
   const saved = store.getEntry(a.id);
   return `<a class="card" href="${animeHref(a)}" data-card="${esc(a.id)}">
     <div class="poster" style="--c:${esc(a.color || '#1e1a2b')}">
       <button class="card-save${saved?.status || saved?.favourite ? ' on' : ''}" type="button" data-save="${esc(a.id)}" aria-label="Save ${esc(T(a))}">${saved?.status || saved?.favourite ? '✓' : '＋'}</button>
-      <img loading="lazy" src="${esc(a.cover)}" alt="${esc(T(a))} poster">
+      <img loading="lazy" decoding="async" src="${esc(a.cover||'/favicon.svg')}" alt="${esc(T(a))} poster">
       ${a.score ? `<span class="badge score">★ ${score(a.score)}</span>` : ''}
       ${store.getRating(a.id) ? `<span class="badge mine" title="Your rating">you ${store.getRating(a.id)}/10</span>` : ''}
       ${a.status === 'RELEASING' ? '<span class="badge airing">Airing</span>' : ''}
@@ -267,6 +270,7 @@ export async function route() {
   const alive = () => token === navToken;
   const { parts, query } = parseHash();
   const cfg=metrics.config;
+  if(!IS_MANGEE)document.documentElement.classList.toggle('no-spoilers',!!store.discoveryData().spoiler);
   if(parts[0]!=='admin' && cfg.maintenance && Date.now()<cfg.until){
     app.innerHTML='<div class="empty"><h2>Back soon</h2><p>Maintenance in progress. Try again after '+esc(new Date(cfg.until).toLocaleString())+'.</p></div>';return;
   }
@@ -297,7 +301,7 @@ export async function route() {
       case 'random': return await viewRandom(alive);
       case 'az': return await viewAZ(query, alive);
       case 'pick': return await viewPick(alive);
-      case 'settings': return viewSettings(alive);
+      case 'settings': {const m=await import('./views/settings.js');if(alive())return await m.viewSettings(alive);break}
       case 'anime': return await viewAnime(parts[1], alive, query);
       case 'person': return IS_CINEMEE ? await viewPerson(parts, query, alive) : viewNotFound();
       case 'movie': case 'tv': return IS_CINEMEE ? await viewAnime(parts[1], alive, query) : viewNotFound();
@@ -310,7 +314,7 @@ export async function route() {
       case 'new': return await viewNew(alive);
       case 'me': return viewMe();
       case 'requests': return await viewRequests(alive);
-      case 'admin': return viewAdmin();
+      case 'admin': {const m=await import('./views/admin.js');if(alive())return m.viewAdmin();break}
       case 'u': return await viewShared(parts[1], alive, query);
       case 'stats':
         if(!IS_MANGEE&&query.has('community'))return await (await import('./views/community.js')).viewCommunity(query,alive);
@@ -327,6 +331,7 @@ export async function route() {
       ${lasting ? '<a class="btn primary" href="/">Go home</a>' : '<button class="btn primary" id="retry">Try again</button>'}</div>`;
     document.getElementById('retry')?.addEventListener('click', route);
   }finally{
+    if(!IS_MANGEE&&alive()&&['settings','watchlist',undefined].includes(parts[0]))import('./views/comfort.js').then(m=>alive()&&m.comfort(parts[0]||'home')).catch(()=>{});
     if(!IS_MANGEE&&alive()&&!app.querySelector('.error'))import('./views/explore.js').then(m=>alive()&&m.decorate(parts,query,alive)).catch(()=>{});
   }
 }
@@ -1272,8 +1277,9 @@ export function bindListButtons(a) {
 
 export async function viewAnime(id, alive, query = new URLSearchParams()) {
   if (!id) return viewNotFound();
-  const a = await api(`/anime/${id}`);
+  let a = await api(`/anime/${id}`);
   if (!alive()) return;
+  if(metrics.config.posters?.[a.id])a={...a,cover:metrics.config.posters[a.id]};
   document.title = `${a.title} · ${BRAND.title}`;
   store.rememberMeta(a);
   discovery.rememberTitle(a);
@@ -1366,7 +1372,10 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
 
   bindListSelect(a);
   bindFollow(a);
-  if(!IS_MANGEE)import('./views/explore.js').then(m=>alive()&&m.release(a)).catch(()=>{});
+  if(!IS_MANGEE){
+    import('./views/explore.js').then(m=>alive()&&m.release(a)).catch(()=>{});
+    import('./views/comfort.js').then(m=>alive()&&m.titleActions(a)).catch(()=>{});
+  }
   if(!IS_MANGEE)document.getElementById('info-box')?.insertAdjacentHTML('beforebegin','<a class="btn sm" href="/stats?community=1&title='+Number(a.id)+'">Reviews & shared watchlists</a>');
   // AniList link: its id is looked up in the browser (AniList refuses Cloudflare's servers).
   if (!IS_CINEMEE && !IS_MANGEE) aniList.aniListIdFor(a.id).then((al) => {
@@ -1600,6 +1609,10 @@ export function showNotice() {
 
 // Before the first page renders: the player builds itself differently on a TV.
 initTv();
+if(!IS_MANGEE){
+  import('./views/comfort.js').then(m=>m.install()).catch(()=>{});
+  try{if(localStorage.getItem('interface-language')==='ar')import('./arabic.js').then(m=>m.install()).catch(()=>{})}catch{}
+}
 const configReady=metrics.boot();
 store.initAccount(()=>configReady.then(route)).finally(() => setTimeout(() => {
   inbox.refreshInbox().catch(() => {});

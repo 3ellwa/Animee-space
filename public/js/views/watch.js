@@ -56,7 +56,8 @@ export async function viewWatch(id, query, alive) {
   onCleanup(()=>{window.removeEventListener('pagehide',flushRecap);flushRecap()});
   const meter=metrics.telemetry(a);
   onCleanup(()=>meter.close());
-  const episodes = epData.episodes;
+  const spoiler=store.discoveryData().spoiler;
+  const episodes = spoiler?epData.episodes.map(e=>({...e,title:'Episode '+e.number,image:null,thumbnail:null})):epData.episodes;
   if (IS_CINEMEE) rememberEpisodes(a.id, episodes);
 
   if (!episodes.length) {
@@ -71,6 +72,10 @@ export async function viewWatch(id, query, alive) {
   const seasonStart = Number(query.get('season')) ? episodes.find((e) => e.season === Number(query.get('season')))?.number : null;
   const wantEp = Number(query.get('ep')) || seasonStart || prog?.ep || 1;
   let current = episodes.find((e) => e.number === wantEp) || episodes[0];
+  if(epData.issues?.length&&((wantEp&&!episodes.some(e=>e.number===wantEp))||(query.get('season')&&!seasonStart))){
+    app.innerHTML='<div class="empty"><h2>Episode unavailable</h2><p>The episode list is incomplete. Your saved position is unchanged.</p><a class="btn" href="'+animeHref(a)+'">Back to title</a> <button class="btn" id="try-episodes">Retry</button></div>';
+    document.getElementById('try-episodes').onclick=()=>location.reload();return;
+  }
   const missingEp = query.get('ep') && current.number !== wantEp ? wantEp : null;
   // ?t=754 from a "Share moment" link: start there (once).
   let sharedAt = /^\d{1,5}$/.test(query.get('t') || '') ? Number(query.get('t')) : null;
@@ -109,6 +114,7 @@ export async function viewWatch(id, query, alive) {
 
   app.innerHTML = `
     <div class="crumbs"><a href="/">Home</a> › <a href="${animeHref(a)}">${esc(T(a))}</a> › <span id="crumb-ep"></span></div>
+    ${epData.issues?.length?'<p class="card-meta">Some seasons or episodes are missing. Original episode numbers are preserved.</p>':''}
     <div class="watch-grid${isMovie(a) ? ' is-movie' : ''}">
       <div>
         <div class="player-wrap">
@@ -444,6 +450,13 @@ export async function viewWatch(id, query, alive) {
     next: () => $('next-ep').click(),
     prev: () => $('prev-ep').click(),
   }));
+  if(document.pictureInPictureEnabled&&player.video?.requestPictureInPicture&&!isTv()){
+    const pip=document.createElement('button');pip.className='btn sm';pip.type='button';pip.textContent='Picture in picture';pip.hidden=true;
+    const update=()=>pip.hidden=player.video.hidden||player.video.readyState<2;
+    player.video.addEventListener('loadeddata',update);player.video.addEventListener('emptied',update);
+    pip.onclick=async()=>{try{if(document.pictureInPictureElement===player.video)await document.exitPictureInPicture();else await player.video.requestPictureInPicture()}catch{toastNote('Picture in picture is unavailable on this server.')}};
+    $('wide-toggle').after(pip);
+  }
   $('next-ep').onclick = () => idx() < episodes.length - 1 && goTo(episodes[idx() + 1]);
   goFullOnTv();
   // ---------- your own subtitles (cinemee, Atlas) ----------

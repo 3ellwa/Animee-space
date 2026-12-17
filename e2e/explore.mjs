@@ -73,19 +73,27 @@ try {
     assert.match(await p.locator('.guide-line').first().innerText(), /Fixture 1/);
     await route('/account', '[data-viewer="1"]');
     await p.locator('details:has([data-scan]) summary').click();
-    await p
-      .locator('details:has([data-scan]) input[type=file]')
-      .setInputFiles({
-        name: 'films.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from('Name,Year\n"Fixture 0",2020'),
-      });
+    await p.locator('details:has([data-scan]) input[type=file]').setInputFiles({
+      name: 'films.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Name,Year\n"Fixture 0",2020'),
+    });
     await p.click('[data-scan]');
     await p.waitForSelector('[data-add]');
     await p.click('[data-add]');
     assert.match(await p.locator('details:has([data-scan]) [role=status]').innerText(), /1 titles added/);
     await route('/requests', '.vote-results >> xpath=..');
     await route('/stats', '.explore-panel progress');
+    await route('/settings', '#ui-language');
+    await p.check('#spoilers');
+    await p.click('.preferences summary');
+    await p.uncheck('[data-shelf="discover-gems"]');
+    await p.selectOption('#ui-language', 'ar');
+    await p.waitForSelector('html[dir=rtl] .preferences');
+    assert.match(await p.locator('.preferences h2').innerText(), /تفضيلات/);
+    await route('/', '#discover-trending');
+    await p.waitForSelector('html.no-spoilers #discover-gems[hidden]', { state: 'attached' });
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
     console.log(site, 'mobile discovery, picker, franchise, profiles, CSV, requests and milestones passed');
     await p.close();

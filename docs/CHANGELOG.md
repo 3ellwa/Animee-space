@@ -1,3 +1,10 @@
+## December 18, 2026 — Animee and Cinemee
+
+- Preserve episode numbers when season requests fail. Add catalogue reports, poster overrides, search normalization and duplicate removal by ID.
+- Add personal queues, optional recent title sync, shelf preferences, spoiler controls, Arabic beta and native picture in picture.
+- Bound browser caching, defer settings and admin code, prefetch likely titles and reduce live dashboard polling work.
+- Compare returning browsers, daily server failures, search outcomes and release windows. Flag unusual traffic drops.
+
 ## December 17, 2026 — Viewing profiles and watch parties
 
 - Animee and Cinemee now have mobile navigation, franchise guides, title reminders, profile-specific libraries and extra synced preferences, import previews and milestones. Cinemee adds decade filters and shared credits.

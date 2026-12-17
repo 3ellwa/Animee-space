@@ -268,6 +268,19 @@ export async function edit(env, b) {
       .slice(0, 24),
     metricsOff: !!b.metricsOff,
     updated: Date.now(),
+    posters: Object.fromEntries(
+      String(b.posters || '')
+        .split(',')
+        .slice(0, 100)
+        .map((s) => s.trim().split('='))
+        .filter(
+          ([id, url]) =>
+            /^\d{1,12}$/.test(id) &&
+            /^https:\/\/(?:image\.tmdb\.org\/t\/p\/|cdn\.myanimelist\.net\/images\/)[\w/-]+\.(jpg|png|webp)$/i.test(
+              url,
+            ),
+        ),
+    ),
     redirects: Object.fromEntries(
       String(b.redirects || '')
         .split(/[,\s]+/)
@@ -313,6 +326,24 @@ export async function dashboard(env, url) {
   const site = scope === 'all' ? '1' : "site='" + scope + "'";
   const q = (sql, ...args) => (args.length ? db.prepare(sql).bind(...args) : db.prepare(sql));
   const where = ' WHERE ' + site + ' AND day BETWEEN ? AND ?';
+  if (p.get('pulse') === '1') {
+    const [live, peak, hourly] = await db.batch([
+      q(
+        'SELECT site,activity,count(*) n FROM (SELECT site,activity,row_number() OVER(PARTITION BY site,browser_key ORDER BY last_seen DESC, started DESC) pos FROM visits WHERE ' +
+          site +
+          ' AND last_seen>=?) WHERE pos=1 GROUP BY site,activity',
+        now() - 300,
+      ),
+      q('SELECT max(n) peak FROM peaks WHERE site=? AND day BETWEEN ? AND ?', scope, start, end),
+      q(
+        'SELECT site,kind,item,label,segment,n,total FROM rollups' + where + " AND kind='hourly' AND item=?",
+        start,
+        end,
+        String(Math.floor(now() / 3600)),
+      ),
+    ]);
+    return reply({ live: live.results, peak: peak.results[0]?.peak, hourly: hourly.results });
+  }
   const summary = `count(distinct browser_key) visitors,count(*) sessions,sum(views) views,sum(started) starts,sum(engaged) engaged,sum(detail) detail,sum(opened) opened,sum(finished) finished,count(distinct case when is_returning=1 then browser_key end) returningCount,sum(views<=1 AND started=0) bounces, sum(last_seen-first_seen) duration,sum(member) members`;
   const dim = ['country', 'device', 'browser', 'source', 'site'];
   const batch = await db.batch([
@@ -442,7 +473,52 @@ export async function dashboard(env, url) {
     'SELECT site,provider,score,checked FROM provider_health WHERE ' + site + ' AND checked>=?',
     now() - 1200,
   ).all();
+  const windows = [1, 7, 30];
+  const cut = (n) => iso(Date.parse(end) - 86400000 * n);
+  const [servers, worker, ...counts] = await db.batch([
+    q(
+      "SELECT day,site,item,sum(CASE WHEN kind='provider-attempt' THEN n ELSE 0 END) tries,sum(CASE WHEN kind='provider-failed' THEN n ELSE 0 END) failed FROM rollups" +
+        where +
+        " AND kind IN ('provider-attempt','provider-failed') GROUP BY day,site,item ORDER BY day DESC,tries DESC LIMIT 500",
+      start,
+      end,
+    ),
+    q("SELECT at,details FROM ops_log WHERE action='Worker' ORDER BY at DESC LIMIT 1"),
+    ...windows.map((n) =>
+      q(
+        'SELECT count(distinct case when day>=? then browser_key end) currentN,count(distinct case when day<? then browser_key end) previousN FROM visits' +
+          where +
+          ' AND is_returning=1',
+        cut(n - 1),
+        cut(n - 1),
+        cut(2 * n - 1),
+        end,
+      ),
+    ),
+  ]);
+  const monitor = {
+    serverDays: servers.results,
+    returns: counts.map((v, i) => ({ days: windows[i], ...v.results[0] })),
+  };
+  const release = worker.results[0];
+  if (release && now() > release.at) {
+    const seconds = Math.min(86400, now() - release.at);
+    const sides = await db.batch(
+      [-1, 0].map((i) =>
+        q(
+          'SELECT count(distinct browser_key) visitors,sum(started) starts FROM visits WHERE ' +
+            site +
+            ' AND first_seen>=? AND first_seen<? AND day>=?',
+          release.at + i * seconds,
+          release.at + (i + 1) * seconds,
+          iso((release.at - 172800) * 1000),
+        ),
+      ),
+    );
+    monitor.release = { ...release, seconds, sides: sides.map((x) => x.results[0]) };
+  }
   return reply({
+    ...monitor,
     usage: usage.results,
     votes: votes.results,
     weekly: weekly.results,
@@ -613,6 +689,22 @@ async function digest(env, db, t, span = 1) {
       )
       .bind(site, iso(Date.parse(day) - (span - 1) * 86400000), day)
       .first();
+    if (span === 1) {
+      const prior = await db
+        .prepare('SELECT count(distinct browser_key) visitors FROM visits WHERE site=? AND day=?')
+        .bind(site, iso(Date.parse(day) - 7 * 86400000))
+        .first();
+      if (prior.visitors >= 20 && stats.visitors < prior.visitors * 0.6)
+        await db
+          .prepare('INSERT INTO ops_log VALUES(?,?,?,?)')
+          .bind(
+            site,
+            t,
+            'Alert',
+            day + ' traffic drop: ' + stats.visitors + ' visitors vs ' + prior.visitors + ' a week earlier',
+          )
+          .run();
+    }
     const message =
       day +
       (span === 7 ? ' · weekly' : '') +

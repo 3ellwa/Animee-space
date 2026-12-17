@@ -6,6 +6,7 @@ import { handleAccount } from '../_lib/account.js';
 import { handleReport } from '../_lib/reports.js';
 import { handleCalendar } from '../_lib/calendar.js';
 import {trending} from '../_lib/dashboard.js';
+import {quality,recordIssue,normalizeQuery} from '../_lib/quality.js';
 import {viewing} from '../_lib/viewing.js';
 import {community} from '../_lib/community.js';
 import { handleRequests } from '../_lib/requests.js';
@@ -34,7 +35,7 @@ const json = (data, status = 200, ttl = 0) => new Response(JSON.stringify(data),
 async function cached(ctx, ttl, fn) {
   const cache = globalThis.caches?.default;
   const url = new URL(ctx.request.url);
-  url.searchParams.set('__cachev', '17');
+  url.searchParams.set('__cachev', '18');
   if(ctx.env.playConfig?.healthAt)url.searchParams.set('__health',String(ctx.env.playConfig.healthAt));
   if(ctx.env.playConfig?.updated)url.searchParams.set('__cfg',String(ctx.env.playConfig.updated));
   const key = new Request(url.toString(), { method: 'GET' });
@@ -46,7 +47,9 @@ async function cached(ctx, ttl, fn) {
       return response;
     }
   }
-  const response = json(await fn(), 200, ttl);
+  const payload=await fn();
+  if(payload?.issues?.length)return json(payload,200,60);
+  const response = json(payload, 200, ttl);
   if (cache) {
     // The edge copy carries the full lifetime; the browser copy gets the short one.
     const edgeCopy = new Response(response.clone().body, response);
@@ -73,6 +76,7 @@ export async function onRequest(ctx) {
   const { request, params } = ctx;
   const url = new URL(request.url);
   const parts = Array.isArray(params.path) ? params.path : String(params.path || '').split('/').filter(Boolean);
+  if(parts[0]==='viewing'&&['correction','recent'].includes(parts[1]))return quality(ctx,parts[1]);
   if(parts[0]==='viewing'&&['votes','rooms','profiles'].includes(parts[1]))return viewing(ctx);
   if(parts[0]==='trending')return trending(ctx.env);
   if(parts[0]==='community')return community(ctx);
@@ -171,12 +175,18 @@ export async function onRequest(ctx) {
     }
     if (a === 'search' && !b) return await cached(ctx, 600, async () => {
       const p = url.searchParams;
-      return cat.searchAnime({
-        query: p.get('q'), page: p.get('page'), type: p.get('type'), status: p.get('status'),
+      const original=p.get('q');
+      const query=mangee||!original?original:normalizeQuery(original);
+      const search=text=>cat.searchAnime({
+        query: text, page: p.get('page'), type: p.get('type'), status: p.get('status'),
         rating: p.get('rating'), season: p.get('season'), year: p.get('year'), score: p.get('score'),
         genres: p.get('genres') || p.get('genre'), order: p.get('order'),
         minutes:p.get('minutes'), lang:p.get('lang'), letter: p.get('letter'), studio: p.get('studio'),
       });
+      let data=await search(query);
+      if(!mangee&&original&&original!==query&&!data.results?.length)data=await search(original);
+      if(!mangee&&Array.isArray(data.results))data={...data,results:[...new Map(data.results.map(x=>[String(x.id),x])).values()]};
+      return data;
     });
     if (a === 'list' && b && !c) return await cached(ctx, 1800, async () => cat.getList(b, url.searchParams.get('limit')));
     if (a === 'schedule' && !b) return await cached(ctx, 1800, async () => cat.getSchedule(url.searchParams.get('day')));
@@ -204,7 +214,11 @@ export async function onRequest(ctx) {
     if (a === 'anime' && b && c === 'extras') return await cached(ctx, 3600, async () => cat.getExtras(validId(b)));
     if (a === 'anime' && b && !c) return await cached(ctx, 3600, async () => cat.getAnimeWithCount(validId(b)));
     // mangee: ?lang=en | ar | en,ar picks the chapter languages.
-    if (a === 'anime' && b && c === 'episodes') return await cached(ctx, mangee ? 900 : 1800, async () => cat.getEpisodes(validId(b), url.searchParams.get('lang')));
+    if (a === 'anime' && b && c === 'episodes') return await cached(ctx, mangee ? 900 : 1800, async () => {
+      const d=await cat.getEpisodes(validId(b),url.searchParams.get('lang'));
+      if(cinemee&&d.issues?.length&&ctx.waitUntil)ctx.waitUntil(Promise.all(d.issues.map(kind=>recordIssue(ctx.env,b,kind))).catch(()=>{}));
+      return d;
+    });
     // mangee: one chapter's pages (on our image proxy). The page server address MangaDex gives
     // lasts about 15 minutes, so this is kept for 4.
     if (mangee && a === 'episode' && b && c === 'pages') return await cached(ctx, 240, async () => {

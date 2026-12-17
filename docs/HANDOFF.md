@@ -1,4 +1,6 @@
-# Handoff: animee + cinemee + mangee (December 17, 2026)
+# Handoff: animee + cinemee + mangee (December 18, 2026)
+
+Web release 0010 adds viewed, catalogue_issues and the account cleanup trigger to shared USERS_DB only. Recent title sync is opt-in per browser and profile. Queue, row visibility and spoiler mode stay local. The Arabic interface covers core labels only. Use Operations on the affected site to triage reports. Latest release timing uses the scheduled Worker's first observation. Traffic alerts compare completed days with the same weekday one week earlier (at least 20 prior visitors, drop over 40%). Run npm test and e2e/dashboard.mjs, explore.mjs, cinemee-people.mjs, site-regressions.cjs, discovery.mjs, reset-sqlite.mjs plus the local Worker smoke suite. Physical TV and multi-device checks remain manual.
 
 Web release 0009 uses the shared USERS_DB only. Additional viewing profiles are slots 1–4 and use negative library keys -(8 × user ID + slot) in each site DB. Slot 0 keeps the positive account ID. Public identity, notifications and main-profile sharing remain account-wide. Public parties are opt-in with a two-minute directory lease, controlled by the host. Kicking also locks the room. Editorial sets the device audience, franchise ID sequences and optional homepage experiment name. Use a fresh name for each experiment. Weekly reports are generated on Mondays in Cairo. Run node e2e/explore.mjs and node e2e/dashboard.mjs for mobile, permissions, isolation and analytics.
 

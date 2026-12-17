@@ -5,7 +5,14 @@ import { chromium } from 'playwright-core';
 import { brandShell } from '../functions/_lib/site.js';
 import { collect, dashboard, edit, maintain, settings } from '../functions/_lib/dashboard.js';
 const db = new DatabaseSync(':memory:');
-for (const f of ['0001_accounts', '0006_progress_reset', '0007_dashboard', '0008_community', '0009_viewing'])
+for (const f of [
+  '0001_accounts',
+  '0006_progress_reset',
+  '0007_dashboard',
+  '0008_community',
+  '0009_viewing',
+  '0010_quality',
+])
   db.exec(readFileSync('migrations/' + f + '.sql', 'utf8'));
 db.exec('CREATE TABLE plays(anime_id,day,n)');
 const DB = {
@@ -34,6 +41,7 @@ db.exec("INSERT INTO users (id,name,pass,created) VALUES (1,'alice','test',0),(2
 import { viewing } from '../functions/_lib/viewing.js';
 import { handleAccount } from '../functions/_lib/account.js';
 import { PartyRoom } from '../functions/_lib/party.js';
+import { quality } from '../functions/_lib/quality.js';
 async function signed(path, b, id = 1) {
   const cookie = (await sessionCookie(env, { id, ver: 1 }, origin)).split(';')[0];
   const ctx = {
@@ -43,6 +51,7 @@ async function signed(path, b, id = 1) {
       ...(b ? { method: 'POST', body: JSON.stringify({ owner: id, ...b }) } : {}),
     }),
   };
+  if (/^viewing\/(recent|correction)/.test(path)) return quality(ctx, path.split('?')[0].split('/')[1]);
   return path.startsWith('viewing') ? viewing(ctx) : handleAccount(ctx, path.split('?')[0].split('/'));
 }
 assert.equal(
@@ -65,6 +74,14 @@ assert.equal(lib.viewer.options.titles, 'japanese');
 assert.equal((await (await signed('me/library?viewer=0')).json()).rows.length, 0);
 assert.equal((await signed('me/library?viewer=1', null, 2)).status, 404);
 assert.equal((await signed('me/library?viewer=-1')).status, 400);
+const recent = 'viewing/recent?viewer=1&owner=1';
+for (let id = 101; id < 113; id++) assert.equal((await signed(recent, { id })).status, 200);
+assert.equal((await (await signed(recent)).json()).ids.length, 10);
+assert.equal((await signed(recent, null, 2)).status, 403);
+assert.deepEqual((await (await signed('viewing/recent?owner=1')).json()).ids, []);
+await signed(recent, { clear: true });
+assert.deepEqual((await (await signed(recent)).json()).ids, []);
+assert.equal((await signed('viewing/correction?owner=1', { id: 551, kind: 'Wrong poster' })).status, 200);
 for (const id of [1, 1, 2]) await signed('viewing/votes', { id: 551 }, id);
 assert.equal((await (await signed('viewing/votes')).json()).results[0].votes, 2);
 const roomData = new Map([['controls', { code: 'ABCDEF', site: 'cinemee' }]]);
