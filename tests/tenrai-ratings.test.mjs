@@ -11,23 +11,21 @@ test('R+ and Rx have distinct keys while R stays separate', () => {
   assert.equal(ratingKey('Unknown'), '');
 });
 
-test('restricted classifications remain unavailable in filters and details', async t => {
-  for (const rating of ['rplus', 'rx', 'R+', 'Rx']) {
-    assert.equal(cleanFilters({ rating }).rating, cleanFilters({}).rating);
-  }
-  assert.equal(cleanFilters({ rating: 'r17' }).rating, 'r17');
-  const urls = [];
-  let data = [];
+test('search and details allow R+ but exclude Rx and blocked genres', async t => {
+  assert.equal(cleanFilters({ rating: 'rx' }).rating, '');
+  const rows = [
+    { mal_id: 42310, rating: 'R+ - Mild Nudity', title: 'Cyberpunk: Edgerunners' },
+    { mal_id: 2, rating: 'RX' },
+    { mal_id: 3, rating: 'R+', genres: [{ name: 'Hentai' }] },
+    { mal_id: 4, rating: 'R - 17+' }
+  ];
   t.mock.method(globalThis, 'fetch', async url => {
-    urls.push(new URL(url));
-    return Response.json({ data });
+    const id = new URL(url).pathname.split('/')[3];
+    return Response.json({ data: id ? rows.find(row => row.mal_id === Number(id)) : rows });
   });
-  await searchAnime({ query: 'abc', rating: 'rplus' });
-  assert.ok(urls.length);
-  assert.equal(urls[0].searchParams.has('rating'), false);
-  for (const [id, rating] of [[101, 'R+'], [102, 'Rx']]) {
-    data = { mal_id: id, rating };
-    await assert.rejects(getAnime(id), { status: 404 });
-  }
-  for (const url of urls) assert.equal(url.searchParams.get('sfw-strict'), 'true');
+  const ids = async rating => (await searchAnime({ query: 'Cyberpunk', rating })).results.map(a => a.id);
+  assert.deepEqual(await ids(''), ['42310', '4']);
+  assert.deepEqual(await ids('rplus'), ['42310']);
+  assert.equal((await getAnime(42310)).id, '42310');
+  for (const id of [2, 3]) await assert.rejects(getAnime(id), { status: 404 });
 });

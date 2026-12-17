@@ -1,3 +1,7 @@
+## December 18, 2026 — Animee
+
+- Include R+ in search, browsing and title pages. Keep Rx and excluded genres blocked.
+
 ## December 18, 2026 — Animee and Cinemee
 
 - Preserve episode numbers when season requests fail. Add catalogue reports, poster overrides, search normalization and duplicate removal by ID.

@@ -31,10 +31,10 @@ const animeRow = (id, title) => ({
 });
 const detailPayload = id => ({ data: animeRow(Number(id), 'Sample Anime') });
 
-test('home reads the SFW-filtered seasonal catalogue', async () => {
+test('home reads the locally filtered seasonal catalogue', async () => {
   globalThis.fetch = async url => {
     assert.match(String(url), /\/seasons\/now/);
-    assert.match(String(url), /sfw-strict=true/);
+    assert.match(String(url), /sfw=false/);
     return Response.json({ data: [animeRow(1, 'Seasonal Sample')], pagination: { current_page: 1, last_visible_page: 1, has_next_page: false } });
   };
   const response = await onRequest(context('home'));
@@ -48,7 +48,7 @@ test('search uses the full Tenrai catalogue endpoint, not a recent-feed crawler'
     const parsed = new URL(String(url));
     assert.equal(parsed.pathname, '/v1/anime');
     assert.equal(parsed.searchParams.get('q'), 'Naruto');
-    assert.equal(parsed.searchParams.get('sfw-strict'), 'true');
+    assert.equal(parsed.searchParams.get('genres_exclude'), '9,12,49');
     return Response.json({ data: [animeRow(20, 'Naruto')], pagination: { current_page: 1, last_visible_page: 4, has_next_page: true, items: { total: 80 } } });
   };
   const response = await onRequest(context('search?q=Naruto'));
@@ -340,8 +340,8 @@ test('provider configuration rejects non-HTTPS embeds and duplicate IDs', async 
   assert.equal((await onRequest(duplicate)).status, 500);
 });
 
-test('strict content filtering rejects directly requested mature ratings', async () => {
-  globalThis.fetch = async () => Response.json({ data: { ...animeRow(99, 'Hidden Sample'), rating: 'R+ - Mild Nudity' } });
+test('direct title requests reject Rx', async () => {
+  globalThis.fetch = async () => Response.json({ data: { ...animeRow(99, 'Hidden Sample'), rating: 'Rx - Hentai' } });
   const response = await onRequest(context('anime/99'));
   assert.equal(response.status, 404);
 });
@@ -525,12 +525,12 @@ test('AnimeParadise HLS proxy rewrites same-provider manifest URLs and rejects o
   assert.equal(blocked.status, 403);
 });
 
-test('direct playback routes enforce SFW filtering and source responses are not cached', async () => {
+test('direct playback routes block Rx and source responses are not cached', async () => {
   let playbackTouched = false;
   globalThis.fetch = async url => {
     const target = new URL(String(url));
     if (target.hostname === 'api.tenrai.org' && target.pathname.endsWith('/full')) {
-      return Response.json({ data: { ...animeRow(62005, 'Hidden Sample'), rating: 'R+ - Mild Nudity' } });
+      return Response.json({ data: { ...animeRow(62005, 'Hidden Sample'), rating: 'Rx - Hentai' } });
     }
     playbackTouched = true;
     throw new Error('Playback must not be attempted for filtered titles: ' + target);

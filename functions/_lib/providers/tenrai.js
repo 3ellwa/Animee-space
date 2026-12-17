@@ -35,7 +35,7 @@ GENRE_IDS.Thriller = 41;
 const TYPES = ['tv', 'movie', 'ova', 'ona', 'special', 'music'];
 const STATUSES = ['airing', 'complete', 'upcoming'];
 // Search eligibility is independent of rating classification.
-const SEARCH_RATINGS = ['g', 'pg', 'pg13', 'r17'];
+const SEARCH_RATINGS = ['g', 'pg', 'pg13', 'r17', 'rplus'];
 const ORDERS = {
   popular: ['members', 'desc'],
   score: ['score', 'desc'],
@@ -219,8 +219,8 @@ export async function request(path, retried = false) {
 }
 
 export async function getSeasonalAnime() {
-  const payload = await request('/seasons/now?limit=24&sfw-strict=true');
-  return { results: browsable(listData(payload).map(normalizeAnime).filter(anime => anime.id)), pagination: pageInfo(payload, 1) };
+  const payload = await request('/seasons/now?limit=24&sfw=false');
+  return { results: browsable(catalogueRows(payload).filter(anime => anime.id)), pagination: pageInfo(payload, 1) };
 }
 
 // Keeps only known filter values, so nothing unexpected reaches Tenrai.
@@ -288,9 +288,9 @@ async function closeMatches(query, extra = []) {
   const prefixes = [...new Set(words.slice(0, 2).map(word => word.slice(0, 2)))];
   const pool = new Map(extra.map(anime => [anime.id, anime]));
   for (const prefix of prefixes) {
-    const params = new URLSearchParams({ q: prefix, limit: '25', order_by: 'members', sort: 'desc', 'sfw-strict': 'true' });
+    const params = new URLSearchParams({ q: prefix, limit: '25', order_by: 'members', sort: 'desc', sfw: 'false' });
     const payload = await request('/anime?' + params.toString()).catch(() => null);
-    for (const anime of listData(payload).map(normalizeAnime)) if (anime.id && !pool.has(anime.id)) pool.set(anime.id, anime);
+    for (const anime of catalogueRows(payload)) if (anime.id && !pool.has(anime.id)) pool.set(anime.id, anime);
   }
   const limit = Math.max(2, Math.ceil(query.length * 0.45));
   return [...pool.values()]
@@ -310,10 +310,10 @@ async function seasonalBrowse(filters) {
   let all = [];
   for (const season of seasons) {
     for (let page = 1; page <= pages; page++) {
-      const params = new URLSearchParams({ limit: '25', page: String(page), 'sfw-strict': 'true' });
+      const params = new URLSearchParams({ limit: '25', page: String(page), sfw: 'false' });
       if (filters.type) params.set('filter', filters.type);
       const payload = await request(`/seasons/${filters.year}/${season}?` + params.toString()).catch(() => null);
-      for (const anime of listData(payload).map(normalizeAnime)) {
+      for (const anime of catalogueRows(payload)) {
         if (anime.id && !seen.has(anime.id)) { seen.add(anime.id); all.push(anime); }
       }
       if (!payload?.pagination?.has_next_page) break;
@@ -337,6 +337,14 @@ async function seasonalBrowse(filters) {
   all.sort(by);
   return { results: all, pageInfo: { currentPage: 1, lastPage: 1, hasNextPage: false, total: all.length }, approximate: false, seasonal: true };
 }
+// Tenrai's SFW modes also remove R+. Apply Animee's exclusions before ranking or returning rows.
+function available(anime) {
+  return !/r\s*x|hentai|erotica/i.test(anime.rating) &&
+    !anime.genres.some(name => /^(ecchi|hentai|erotica)$/i.test(name));
+}
+function catalogueRows(payload) {
+  return listData(payload).map(normalizeAnime).filter(available);
+}
 export function ratingKey(rating) {
   const r = String(rating || '').toLowerCase();
   if (/^r\+(?:$|[\s-])/.test(r)) return 'rplus';
@@ -358,7 +366,8 @@ export async function searchAnime(input = {}) {
 async function searchCatalogue(filters) {
   const { query, page } = filters;
   if (filters.year) return seasonalBrowse(filters);
-  const params = new URLSearchParams({ limit: '24', page: String(page), 'sfw-strict': 'true' });
+  const params = new URLSearchParams({ limit: '24', page: String(page), sfw: 'false' });
+  params.set('genres_exclude', '9,12,49');
   if (query) params.set('q', query);
   if (filters.type) params.set('type', filters.type);
   if (filters.status) params.set('status', filters.status);
@@ -378,7 +387,7 @@ async function searchCatalogue(filters) {
     params.set('sort', 'desc');
   }
   const payload = await request('/anime?' + params.toString());
-  let results = listData(payload).map(normalizeAnime).filter(anime => anime.id);
+  let results = catalogueRows(payload).filter(anime => anime.id && (!filters.rating || ratingKey(anime.rating) === filters.rating));
   const info = pageInfo(payload, page);
   let approximate = false;
   const filtered = filters.type || filters.status || filters.rating || filters.score || filters.genres.length || filters.letter || filters.studio;
@@ -410,8 +419,8 @@ export async function getList(name, limit = 24) {
   if (!LISTS[name]) throw fail(404, 'Unknown list');
   const size = Math.min(25, Math.max(1, Number(limit) || 24));
   const base = LISTS[name];
-  const payload = await request(base + (base.endsWith('?') ? '' : '&') + 'limit=' + size + '&sfw-strict=true');
-  return { name, results: browsable(listData(payload).map(normalizeAnime).filter(anime => anime.id)) };
+  const payload = await request(base + (base.endsWith('?') ? '' : '&') + 'limit=' + size + '&sfw=false');
+  return { name, results: browsable(catalogueRows(payload).filter(anime => anime.id)) };
 }
 
 export async function getSchedule(rawDay) {
@@ -420,8 +429,8 @@ export async function getSchedule(rawDay) {
   const seen = new Set();
   const results = [];
   for (let page = 1; page <= 3; page++) {
-    const payload = await request('/schedules?filter=' + day + '&limit=25&page=' + page + '&sfw-strict=true');
-    for (const anime of listData(payload).map(normalizeAnime)) {
+    const payload = await request('/schedules?filter=' + day + '&limit=25&page=' + page + '&sfw=false');
+    for (const anime of catalogueRows(payload)) {
       if (anime.id && !seen.has(anime.id)) { seen.add(anime.id); results.push(anime); }
     }
     if (!payload?.pagination?.has_next_page) break;
@@ -431,10 +440,9 @@ export async function getSchedule(rawDay) {
 
 export async function getRandom() {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const payload = await request('/random/anime?sfw-strict=true');
+    const payload = await request('/random/anime?sfw=false');
     const anime = normalizeAnime(payload?.data || payload);
-    const rating = anime.rating.toLowerCase();
-    if (anime.id && !rating.includes('r+') && !rating.includes('rx') && !isBrowseHidden(anime)) return { id: anime.id, title: anime.title };
+    if (anime.id && available(anime) && !isBrowseHidden(anime)) return { id: anime.id, title: anime.title };
   }
   throw fail(502, 'Could not pick a random title. Try again.');
 }
@@ -518,11 +526,10 @@ export async function getAnime(rawId) {
   const cached = detailCache.get(id);
   if (cached && cached.expires > Date.now()) return cached.value;
   const pending = (async () => {
-    const payload = await request('/anime/' + encodeURIComponent(id) + '/full?sfw-strict=true');
+    const payload = await request('/anime/' + encodeURIComponent(id) + '/full?sfw=false');
     const anime = normalizeAnime(payload?.data || payload);
     if (!anime.id) anime.id = id;
-    const rating = anime.rating.toLowerCase();
-    if (rating.includes('r+') || rating.includes('rx') || rating.includes('hentai') || rating.includes('erotica') || anime.genres.some(genre => ['ecchi', 'hentai', 'erotica'].includes(genre.toLowerCase()))) {
+    if (!available(anime)) {
       throw fail(404, 'This title is not available in Animee.');
     }
     return anime;
@@ -545,7 +552,7 @@ export async function getAnimeWithCount(rawId) {
   const anime = await getAnime(rawId);
   if (anime.availableEpisodes > 0 || anime.status !== 'RELEASING') return anime;
   try {
-    const pageUrl = page => '/anime/' + encodeURIComponent(anime.id) + '/episodes?page=' + page + '&sfw-strict=true';
+    const pageUrl = page => '/anime/' + encodeURIComponent(anime.id) + '/episodes?page=' + page + '&sfw=false';
     const firstPage = await request(pageUrl(1));
     const perPage = listData(firstPage).length;
     const last = Math.min(MAX_EPISODE_PAGES, number(firstPage?.pagination?.last_visible_page) || 1);
@@ -564,7 +571,7 @@ export async function getEpisodes(rawId) {
   const cached = episodeCache.get(id);
   if (cached && cached.expires > Date.now()) return cached.value;
   const pending = (async () => {
-    const pageUrl = page => '/anime/' + encodeURIComponent(id) + '/episodes?page=' + page + '&sfw-strict=true';
+    const pageUrl = page => '/anime/' + encodeURIComponent(id) + '/episodes?page=' + page + '&sfw=false';
     const [anime, payload] = await Promise.all([getAnime(id), request(pageUrl(1)).catch(() => null)]);
     // Tenrai returns 100 episodes per page; fetch the rest so long shows keep their names and filler flags.
     const rows = [...listData(payload)];

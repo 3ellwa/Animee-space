@@ -40,7 +40,7 @@ export const TYPE_OPTIONS = IS_CINEMEE ? [['movie', 'Movie'], ['tv', 'TV show']]
 export const STATUS_OPTIONS = IS_CINEMEE ? [['airing', 'On air now'], ['upcoming', 'Coming soon']]
   : [['airing', 'Airing now'], ['complete', 'Finished'], ['upcoming', 'Not aired yet']];
 export const SEASON_OPTIONS = [['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['fall', 'Fall']];
-export const RATING_OPTIONS = [['g', 'G, all ages'], ['pg', 'PG, children'], ['pg13', 'PG-13, teens'], ['r17', 'R, 17+']];
+export const RATING_OPTIONS = [['g', 'G, all ages'], ['pg', 'PG, children'], ['pg13', 'PG-13, teens'], ['r17', 'R, 17+'], ['rplus', 'R+, mild nudity']];
 export const ORDER_OPTIONS = [['popular', 'Most popular'], ['score', 'Best rated'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['title', 'Title A-Z']];
 export const LIST_TITLES = IS_CINEMEE
   ? { airing: 'On TV this week', popular: 'Trending this week', favorite: 'Top rated', upcoming: 'Coming to cinemas', season: 'In cinemas now', completed: 'Complete series' }
