@@ -319,10 +319,16 @@ export async function directory(q, alive) {
       follow({ ...d, works: data.results });
       app.querySelector('#creator-follow').hidden = false;
       body.insertAdjacentHTML('beforeend', grid(data.results));
+      import('./explore.js').then(m=>alive()&&m.studios(d,data.results,body)).catch(()=>{});
     }
     return;
   }
   const works = d.works || [];
+  if(kind==='collection'){
+    const m=await import('./explore.js');
+    if(alive())m.guide(body,works,d.id);
+    return;
+  }
   body.innerHTML =
     (kind === 'creator' || kind === 'collection'
       ? grid(works)

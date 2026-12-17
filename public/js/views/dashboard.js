@@ -163,11 +163,15 @@ function editor(d) {
         ? c[k]
           ? new Date(c[k] - new Date(c[k]).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
           : ''
-        : k === 'redirects'
-          ? Object.entries(c[k] || {})
-              .map((x) => x.join('='))
-              .join(', ')
-          : c[k] || '';
+        : k === 'proposals' && Array.isArray(c[k])
+          ? c[k].join('; ')
+          : k === 'storyOrders' && Array.isArray(c[k])
+            ? c[k].map((x) => x.join(',')).join('; ')
+            : k === 'redirects'
+              ? Object.entries(c[k] || {})
+                  .map((x) => x.join('='))
+                  .join(', ')
+              : c[k] || '';
     return `<label>${esc(label)}<input class="input" name="${k}" type="${t}" value="${esc(String(val))}"></label>`;
   };
   const flag = (k, label) =>
@@ -178,6 +182,8 @@ function editor(d) {
  <h4>Homepage</h4>${field('pins', 'Spotlight pins · up to 6 title IDs')}${field('heading', 'Featured shelf name')}${field('collection', 'Collection · up to 24 title IDs')}
  ${field('from', 'Show from', 'datetime-local')}${field('end', 'Hide after', 'datetime-local')}
  ${field('news', 'Extra What’s New entry · 500 characters')}${field('newsAt', 'Publish news at', 'datetime-local')}
+ ${SITE === 'mangee' ? '' : field('proposals', 'Missing titles to put to a vote · separate names with semicolons') + field('experiment', 'Homepage test name · blank stops test. B moves picks below Top 10') + field('storyOrders', 'Story chronology · IDs in order, separate franchises with semicolons')}
+ <label>Site notice audience<select class="input" name="noticeDevice">${['', 'mobile', 'desktop', 'tv'].map((x) => '<option value="' + x + '" ' + (x === c.noticeDevice ? 'selected' : '') + '>' + (x || 'All devices') + '</option>').join('')}</select></label>
  <h4>Catalogue</h4>${field('hidden', 'Hide title IDs')}${field('redirects', 'Remap IDs · old=new, old=new')}
  <h4>Playback</h4><p>${esc(d.providers.map((p) => p.name + ' = ' + p.id).join(' · '))}</p>
  ${field('order', 'Priority · provider IDs in order')}${field('disabled', 'Pause provider IDs')}
@@ -397,7 +403,7 @@ export function mount(host, operations, call) {
             ['Site', 'Activity', 'Browsers'],
             d.live.map((x) => [x.site, x.activity, x.n]),
           ),
-          'Refreshes every 30 seconds. Last five minutes. Peak sampled every ten minutes.',
+          'Refreshes every 10 seconds. Last five minutes. Peak sampled every ten minutes.',
         ) +
         panel(
           'Starts this hour',
@@ -574,7 +580,36 @@ export function mount(host, operations, call) {
           'Room size sampled when membership changes.',
         ) +
         panel('Audio choices', bars(totals(of('language')))),
-      Insights: () => notices + log,
+      Insights: () =>
+        notices +
+        panel(
+          'Weekly reports',
+          table(
+            ['Site', 'Generated', 'Last seven days'],
+            (d.weekly || []).map((x) => [x.site, fmt(x.at), x.details]),
+          ),
+          'Generated Mondays in Cairo.',
+        ) +
+        panel(
+          'Content requests',
+          table(
+            ['Site', 'Catalogue ID', 'Votes'],
+            (d.votes || []).map((x) => [x.site, x.title_id, x.n]),
+          ),
+          'Current votes across all dates.',
+        ) +
+        panel(
+          'Homepage layout tests',
+          table(
+            ['Test and variant', 'Views', 'Starts', 'Conversion'],
+            totals(of('layoutView')).map((x) => {
+              const plays = sum(of('layoutPlay').filter((y) => y.label === x.label));
+              return [x.label, x.n, plays, pct(plays, x.n)];
+            }),
+          ),
+          'First reported play within 30 minutes of a home view, in the same app session. A keeps the usual order. B places picks below Top 10.',
+        ) +
+        log,
       Editorial: () => editor(d),
       Infrastructure: () =>
         panel(
@@ -730,7 +765,7 @@ export function mount(host, operations, call) {
       form.onsubmit = async (e) => {
         e.preventDefault();
         const values = {};
-        for (const input of form.querySelectorAll('input'))
+        for (const input of form.querySelectorAll('input,select'))
           values[input.name] =
             input.type === 'checkbox'
               ? input.checked
@@ -761,13 +796,15 @@ export function mount(host, operations, call) {
     selected = k;
     detail = null;
     paint();
-    if (k === 'Live') {
+    if (['Overview', 'Live', 'Servers'].includes(k)) {
       load();
-      interval = setInterval(() => {
-        if (!document.hidden && host.isConnected) load();
-      }, 30000);
-    }
-    if (!d && k !== 'Operations' && k !== 'Live') load();
+      interval = setInterval(
+        () => {
+          if (!document.hidden && host.isConnected) load();
+        },
+        k === 'Live' ? 10000 : 30000,
+      );
+    } else if (!d && k !== 'Operations') load();
   }
   host.addEventListener('click', (e) => {
     const b = e.target.closest('[data-sort]');

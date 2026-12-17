@@ -179,7 +179,12 @@ export function searched(text, count, approximate) {
   if (!count) event('empty', query);
   if (approximate) event('typo', query);
 }
+let test;
+export function exposure(name,arm){
+ if(enabled){test={arm:name+' · '+arm,at:Date.now()};event('layoutView',test.arm)}
+}
 export function started(a) {
+  if(test&&Date.now()-test.at<1800000){event('layoutPlay',test.arm);test=null}
   if (enabled)
     try {
       const k = 'metrics:shelf',

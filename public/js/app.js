@@ -296,7 +296,7 @@ export async function route() {
       case 'top': return await viewList(parts[1], alive);
       case 'random': return await viewRandom(alive);
       case 'az': return await viewAZ(query, alive);
-      case 'pick': return viewPick(alive);
+      case 'pick': return await viewPick(alive);
       case 'settings': return viewSettings(alive);
       case 'anime': return await viewAnime(parts[1], alive, query);
       case 'person': return IS_CINEMEE ? await viewPerson(parts, query, alive) : viewNotFound();
@@ -326,6 +326,8 @@ export async function route() {
     app.innerHTML = `<div class="error" data-kao="${lasting ? '(._.)' : '(x_x)'}"><h2>${lasting ? 'Nothing here' : "Couldn't load this page"}</h2><p>${esc(err.message)}</p>
       ${lasting ? '<a class="btn primary" href="/">Go home</a>' : '<button class="btn primary" id="retry">Try again</button>'}</div>`;
     document.getElementById('retry')?.addEventListener('click', route);
+  }finally{
+    if(!IS_MANGEE&&alive()&&!app.querySelector('.error'))import('./views/explore.js').then(m=>alive()&&m.decorate(parts,query,alive)).catch(()=>{});
   }
 }
 
@@ -403,7 +405,7 @@ export async function viewHome(alive) {
         shelf('shelf-popular', 'Most popular', 'the ones everybody has seen', '<a href="/top/popular">See all ›</a>') +
         shelf('shelf-favorite', 'Fan favourites', 'crowd pleasers that never get old', '<a href="/top/favorite">See all ›</a>')) +
     '<section class="section" id="home-genres"></section>';
-  loadSibling(alive);
+  if(!store.viewer)loadSibling(alive);
   // "Popular on <site> this week": what people here play (only once there's enough to show).
   api('/popular-here').then(({ results }) => {
     if (!alive() || (results || []).length < 6) return;
@@ -415,7 +417,16 @@ export async function viewHome(alive) {
     bindShelf('shelf-here', async () => shelfCards(list.slice(0, 20)), alive);
   }).catch(() => {});
 
-  if(!IS_MANGEE)moreDiscovery(alive,curated,season,cfg);
+  if(!IS_MANGEE){
+    moreDiscovery(alive,curated,season,cfg);
+    if(cfg.experiment){
+      let variant='A';
+      try{variant=localStorage.getItem('home-test:'+cfg.experiment)|| (Math.random()<.5?'A':'B');localStorage.setItem('home-test:'+cfg.experiment,variant)}catch{}
+      const picked=document.getElementById('picked'),top=document.getElementById('shelf-top');
+      if(variant==='B'&&picked&&top)top.after(picked);
+      metrics.exposure(cfg.experiment,variant);
+    }
+  }
   const resume = document.getElementById('resume-shelf');
   if (IS_CINEMEE && store.getSettings().showContinue) fillContinue(() => {
     if (!alive()) return;
@@ -910,7 +921,7 @@ export function loadSeasons(a, alive, slotId, linkTo = 'anime', onLoaded) {
     }
     slot.innerHTML = `<section class="section seasons">
       <div class="section-head"><h2>${IS_CINEMEE ? 'In this collection' : 'Seasons and movies'}</h2></div>
-      <p class="card-meta">${seasons.length} parts in watching order</p>
+      <p class="card-meta">${seasons.length} parts <a class="chip" href="/pick?series=${Number(a.id)}">Franchise guide →</a></p>
       <div class="season-row">${seasons.map((s, i) => {
         const here = s.id === String(a.id);
         return `<a class="season${here ? ' here' : ''}" href="/${linkTo}/${s.id}"${here ? ' aria-current="page"' : ''}>
@@ -1088,6 +1099,12 @@ export async function openPreview(cardEl) {
       <p>${esc(a.description || '')}</p>
       <div class="actions">${a.availableEpisodes ? `<a class="btn primary sm" href="/watch/${esc(a.id)}">▶ Watch</a>` : ''}<a class="btn sm" href="${animeHref(a)}">Details</a></div>
     </div>`;
+  if(!IS_MANGEE){
+    const b=document.createElement('button');b.className='btn sm';
+    b.textContent=store.getEntry(a.id)?.status?'On list':'+ List';
+    b.onclick=()=>{if(!store.getEntry(a.id)?.status)store.setEntry(a,'planning');b.textContent='On list ✓'};
+    el.querySelector('.actions').append(b);
+  }
   document.body.appendChild(el);
   placePreview(el, cardEl);
   el.onmouseenter = () => clearTimeout(previewClose);
@@ -1349,6 +1366,7 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
 
   bindListSelect(a);
   bindFollow(a);
+  if(!IS_MANGEE)import('./views/explore.js').then(m=>alive()&&m.release(a)).catch(()=>{});
   if(!IS_MANGEE)document.getElementById('info-box')?.insertAdjacentHTML('beforebegin','<a class="btn sm" href="/stats?community=1&title='+Number(a.id)+'">Reviews & shared watchlists</a>');
   // AniList link: its id is looked up in the browser (AniList refuses Cloudflare's servers).
   if (!IS_CINEMEE && !IS_MANGEE) aniList.aniListIdFor(a.id).then((al) => {
@@ -1556,8 +1574,11 @@ store.onSyncChange(({ user, synced, changed }) => {
 // A notice from the site owner (set on /admin), until it expires or you close it.
 export const NOTICE_KEY = 'animee-space:notice-closed';
 export function showNotice() {
-  fetch('/api/notice').then((r) => (r.ok ? r.json() : null)).then((d) => {
+  fetch('/api/notice').then((r) => (r.ok ? r.json() : null)).then(async (d) => {
     const n = d?.notice;
+    const device=document.documentElement.classList.contains('tv')?'tv':matchMedia('(max-width:760px)').matches?'mobile':'desktop';
+    await configReady;const cfg=metrics.config;
+    if(cfg.noticeDevice&&cfg.noticeDevice!==device){document.getElementById('site-notice')?.remove();return;}
     let closed = '';
     try { closed = localStorage.getItem(NOTICE_KEY) || ''; } catch { /* ignore */ }
     document.getElementById('site-notice')?.remove();

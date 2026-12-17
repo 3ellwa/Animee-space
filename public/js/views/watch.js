@@ -750,7 +750,7 @@ export async function viewWatch(id, query, alive) {
       <small>Anyone with this link joins. No account needed.</small>
     </div>
     <div class="party-people" aria-label="Who's watching"></div>
-    <div class="party-chat">
+    <div class="party-tools"></div><div class="party-chat">
       <ol class="party-log" aria-live="polite" aria-label="Party chat"></ol>
       <form class="party-say">
         <input class="input" name="text" maxlength="200" autocomplete="off" placeholder="Message the party…" aria-label="Message the party">
@@ -765,7 +765,7 @@ export async function viewWatch(id, query, alive) {
     let n = '';
     try { n = localStorage.getItem(NAME_KEY) || ''; } catch { /* ignore */ }
     if (n) return n;
-    if (store.currentUser()?.name) return store.currentUser().name;
+    // Use a guest alias until the viewer deliberately chooses a name.
     n = `Guest ${Math.floor(100 + Math.random() * 900)}`;
     try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
     return n;
@@ -806,7 +806,7 @@ export async function viewWatch(id, query, alive) {
   function renderStatus() {
     const p = party;
     if (!p) return;
-    if (p.failed) return setStatus('Couldn’t join: the party may be full or over.', 'bad');
+    if (p.failed) return setStatus('Couldn’t join. The party may be locked, full or over. Leave and reopen your link to retry.', 'bad');
     if (p.ws?.readyState !== 1) return setStatus(p.everOpen ? 'Reconnecting…' : 'Connecting…', 'wait');
     if (p.role === 'host') {
       const n = (p.people || []).length - 1;
@@ -824,7 +824,17 @@ export async function viewWatch(id, query, alive) {
     if (p.sync === 'host-paused') return setStatus(`${host.name} paused at ${clock(p.hostAt || 0)}. This server can’t be paused for you: pause your player.`, 'warn');
     return setStatus(`In sync with ${host.name}${p.hostPlaying === false ? ' (paused)' : ''}.`, 'good');
   }
+  function controls(){
+    const p=party;if(!p)return;
+    const opts=p.options||{};
+    const host=p.role==='host';
+    $p('.party-tools').innerHTML='<div class="chips"><strong>'+(opts.locked?'Locked':opts.public?'Public':'Invite only')+'</strong>'+
+    (host?'<button class="chip" data-room="lock">'+(opts.locked?'Unlock':'Lock')+'</button><button class="chip" data-room="public">'+(opts.public?'Unlist':'List publicly')+'</button><button class="chip" data-room="poll">Vote on next title</button>'+
+    (p.people||[]).filter(x=>!x.host).map(x=>'<button class="chip" data-room="kick" data-member="'+esc(x.id)+'">Remove '+esc(x.name)+'</button>').join(''):'')+'</div>'+
+    (opts.choices?.length?'<p>What should we watch next?</p><div class="chips">'+opts.choices.map((x,i)=>'<button class="chip" data-room="vote" data-index="'+i+'">'+esc(x)+' · '+Number(opts.counts[i])+'</button>').join('')+'</div>':'');
+  }
   function renderPartyBar() {
+    controls();
     const p = party;
     if (!p) { partyBar.hidden = true; $('party-btn').hidden = false; return; }
     $('party-btn').hidden = true;
@@ -838,6 +848,19 @@ export async function viewWatch(id, query, alive) {
   partyBar.onclick = async (e) => {
     const p = party;
     if (!p) return;
+    const control=e.target.closest('[data-room]');
+    if(control){
+      if(p.ws?.readyState!==1)return;
+      const type=control.dataset.room;
+      if(type==='public'&&!p.options?.public&&!confirm('List this room publicly? Anyone can join and see display names and new chat messages.'))return;
+      if(type==='kick'&&!confirm('Remove this viewer and lock the room?'))return;
+      let choices;
+      if(type==='poll'){
+        const input=prompt('Enter up to five titles separated by commas. Leave empty to close voting.');
+        if(input===null)return;choices=input.split(',').map(x=>x.trim().slice(0,48)).slice(0,5);
+      }
+      p.ws.send(JSON.stringify({type,choices,id:control.dataset.member,i:Number(control.dataset.index)}));return;
+    }
     const emoji = e.target.closest('[data-emoji]')?.dataset.emoji;
     if (emoji) { floatEmoji(emoji); if (p.ws?.readyState === 1) p.ws.send(JSON.stringify({ type: 'react', emoji })); return; }
     if (e.target.closest('[data-invite]')) { showInvite(); return; }
@@ -886,7 +909,7 @@ export async function viewWatch(id, query, alive) {
     el.className = 'party-emoji';
     el.textContent = emoji;
     el.style.left = `${10 + Math.random() * 80}%`;
-    document.querySelector('.player-wrap').appendChild(el);
+    document.querySelector('#player .player').appendChild(el);
     setTimeout(() => el.remove(), 2200);
   }
 
@@ -954,6 +977,11 @@ export async function viewWatch(id, query, alive) {
     const p = party;
     if (!p || p.closed) return;
     const qs = new URLSearchParams({ name: myName() });
+    try{
+      const key=PARTY_KEY(p.code)+':resume';
+      const token=sessionStorage.getItem(key)||crypto.randomUUID().replaceAll('-','');
+      sessionStorage.setItem(key,token);qs.set('resume',token);
+    }catch{}
     if (p.hostKey) qs.set('host', p.hostKey);
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/party/${p.code}/ws?${qs}`);
     p.ws = ws;
@@ -962,6 +990,8 @@ export async function viewWatch(id, query, alive) {
       let d;
       try { d = JSON.parse(e.data); } catch { return; }
       if (d.now) p.skew = d.now - Date.now();
+      if(party!==p||p.ws!==ws)return;
+      if(d.type==='options'){p.options=d;controls();return}
       if (d.type === 'hello') {
         p.role = d.role;
         p.you = d.you;
@@ -981,14 +1011,15 @@ export async function viewWatch(id, query, alive) {
       else if (d.type === 'react') floatEmoji(d.emoji);
       else if (d.type === 'chat') addLine(`<b>${esc(d.name)}${d.host ? ' 👑' : ''}</b> ${esc(d.text)}`);
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      if(party===p&&e.code===4003){leaveParty();toastNote('The host removed you from the party.');return}
       if (p.closed || party !== p) return;
       p.ws = null;
       p.retry = (p.retry || 0) + 1;
       // Never connected after a few tries: the party is full (20 people) or gone.
-      if (!p.everOpen && p.retry >= 4) { p.failed = true; renderPartyBar(); return; }
+      if (p.retry >= 6 || !p.everOpen && p.retry >= 4) { p.failed = true; renderPartyBar(); return; }
       renderPartyBar();
-      setTimeout(connectParty, Math.min(15000, 1000 * 2 ** p.retry));
+      setTimeout(()=>{if(party===p&&!p.closed&&!p.ws)connectParty()}, Math.min(15000, 1000 * 2 ** p.retry));
     };
   }
   function startParty(code, hostKey) {

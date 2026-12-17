@@ -1,3 +1,8 @@
+## December 17, 2026 — Viewing profiles and watch parties
+
+- Animee and Cinemee now have mobile navigation, franchise guides, title reminders, profile-specific libraries and extra synced preferences, import previews and milestones. Cinemee adds decade filters and shared credits.
+- Party hosts can list, lock and moderate rooms or run a next-title vote. Added title requests with voting, weekly reporting, device targeting, automatic dashboard updates and homepage layout experiments.
+
 ## December 17, 2026 — Animee and Cinemee community and discovery
 
 - Added opt-in public profiles, mutual watchlists, reviews and episode discussions, a local year in review, trending periods and new discovery shelves.

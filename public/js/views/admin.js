@@ -53,7 +53,7 @@ export function viewAdmin() {
       <p class="card-meta">${open} open request${open === 1 ? '' : 's'} · ${data.requests.length} shown. <button class="link-btn" id="admin-out" type="button">Forget key</button></p>
       <div id="dash" class="dashboard"></div><div id="ops"><section class="section"><div class="section-head"><h2>site notice</h2></div>
         <form class="card-box" id="notice-form">
-          <p class="card-meta">A banner on every page of ${esc(BRAND.title)} until it expires or the visitor closes it. Leave the text empty and save to remove it.${data.notice ? ` <b>Showing now${data.notice.until ? `, until ${new Date(data.notice.until * 1000).toLocaleString()}` : ''}.</b>` : ' Nothing is showing.'}</p>
+          <p class="card-meta">A banner on every page of ${esc(BRAND.title)} until it expires or the visitor closes it. Choose the device audience under Editorial. Leave the text empty and save to remove it.${data.notice ? ` <b>Showing now${data.notice.until ? `, until ${new Date(data.notice.until * 1000).toLocaleString()}` : ''}.</b>` : ' Nothing is showing.'}</p>
           <label class="field"><span>Text</span><textarea class="input" name="text" rows="2" maxlength="280" placeholder="e.g. Server 3ellwa is having trouble tonight, use JoJo.">${esc(data.notice?.text || '')}</textarea></label>
           <div class="filter-row">
             <label class="field"><span>Style</span><select class="input" name="level"><option value="info">Info</option><option value="warn"${data.notice?.level === 'warn' ? ' selected' : ''}>Warning</option></select></label>

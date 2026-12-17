@@ -20,7 +20,7 @@ const clean = (x, n = 80) =>
     .trim()
     .slice(0, n);
 const kinds = new Set(
-  'page title attempt started ended seconds chapter pages minutes readtime reading completed failed switched startup unknown search empty typo converted filter saved rated rating followed favorite party partySize share spotlight recommendation resume related profile creator genre cross registration replay viewer tenmin depth language tv progression shelfClick shelfPlay'.split(
+  'page title attempt started ended seconds chapter pages minutes readtime reading completed failed switched startup unknown search empty typo converted filter saved rated rating followed favorite party partySize share spotlight recommendation resume related profile creator genre cross registration replay viewer tenmin depth language tv progression shelfClick shelfPlay layoutView layoutPlay'.split(
     ' ',
   ),
 );
@@ -251,6 +251,21 @@ export async function edit(env, b) {
     maintenance: !!b.maintenance,
     noSpotlight: !!b.noSpotlight,
     noPicks: !!b.noPicks,
+    proposals: [
+      ...new Set(
+        String(b.proposals || '')
+          .split(';')
+          .map((x) => clean(x, 80))
+          .filter(Boolean),
+      ),
+    ].slice(0, 20),
+    noticeDevice: ['mobile', 'tv', 'desktop'].includes(b.noticeDevice) ? b.noticeDevice : '',
+    experiment: site === 'mangee' ? '' : clean(b.experiment, 30),
+    storyOrders: String(b.storyOrders || '')
+      .split(';')
+      .map((x) => ids(x))
+      .filter((x) => x.length > 1)
+      .slice(0, 24),
     metricsOff: !!b.metricsOff,
     updated: Date.now(),
     redirects: Object.fromEntries(
@@ -408,6 +423,14 @@ export async function dashboard(env, url) {
       bytes: old?.meta?.size_after ?? (d === db ? batch[0].meta?.size_after : null),
     });
   }
+  const votes = await q(
+    'SELECT site,title_id,count(*) n FROM title_votes WHERE ' +
+      site +
+      ' GROUP BY site,title_id ORDER BY n DESC LIMIT 40',
+  ).all();
+  const weekly = await q(
+    'SELECT site,at,details FROM ops_log WHERE ' + site + " AND action='Weekly' ORDER BY at DESC LIMIT 24",
+  ).all();
   const usage = await q(
     'SELECT site,sum(requests) requests,sum(reads) reads,sum(writes) writes FROM usage_daily' +
       where +
@@ -421,6 +444,8 @@ export async function dashboard(env, url) {
   ).all();
   return reply({
     usage: usage.results,
+    votes: votes.results,
+    weekly: weekly.results,
     reliability: reliability.results,
     heat,
     history,
@@ -488,7 +513,11 @@ export async function maintain(env) {
     );
   await db.batch(statements);
   await refreshHealth(db, t);
-  if (clock.format(new Date()).endsWith('00')) await digest(env, db, t);
+  if (t % 3600 < 600) await db.prepare('DELETE FROM open_rooms WHERE expires<?').bind(Date.now()).run();
+  if (clock.format(new Date()).endsWith('00')) {
+    await digest(env, db, t);
+    if (new Date(day).getUTCDay() === 1) await digest(env, db, t, 7);
+  }
   const { results } = await db
     .prepare(
       "SELECT site,item,sum(CASE WHEN kind='provider-failed' THEN n ELSE 0 END) bad,sum(CASE WHEN kind='provider-attempt' THEN n ELSE 0 END) tries FROM rollups WHERE day=? AND kind IN ('provider-attempt','provider-failed') GROUP BY site,item HAVING tries>=15 AND bad>=tries*0.3",
@@ -567,24 +596,26 @@ async function refreshHealth(db, t) {
     ),
   ]);
 }
-async function digest(env, db, t) {
+async function digest(env, db, t, span = 1) {
+  const action = span === 7 ? 'Weekly' : 'Summary';
   const day = iso(Date.parse(date()) - 86400000);
   for (const site of ['animee', 'cinemee']) {
     if (
       await db
-        .prepare("SELECT 1 FROM ops_log WHERE site=? AND action='Summary' AND at>=? AND details LIKE ?")
-        .bind(site, t - 90000, day + '%')
+        .prepare('SELECT 1 FROM ops_log WHERE site=? AND action=? AND at>=? AND details LIKE ?')
+        .bind(site, action, t - 90000, day + '%')
         .first()
     )
       continue;
     const stats = await db
       .prepare(
-        'SELECT count(distinct browser_key) visitors,sum(started) starts,sum(views) views FROM visits WHERE site=? AND day=?',
+        'SELECT count(distinct browser_key) visitors,sum(started) starts,sum(views) views FROM visits WHERE site=? AND day BETWEEN ? AND ?',
       )
-      .bind(site, day)
+      .bind(site, iso(Date.parse(day) - (span - 1) * 86400000), day)
       .first();
     const message =
       day +
+      (span === 7 ? ' · weekly' : '') +
       ' · ' +
       stats.visitors +
       ' visitors · ' +
@@ -600,6 +631,6 @@ async function digest(env, db, t) {
       });
       if (!r.ok) continue;
     }
-    await db.prepare('INSERT INTO ops_log VALUES(?,?,?,?)').bind(site, t, 'Summary', message).run();
+    await db.prepare('INSERT INTO ops_log VALUES(?,?,?,?)').bind(site, t, action, message).run();
   }
 }

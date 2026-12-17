@@ -102,7 +102,8 @@ export async function viewPerson(parts, q, alive) {
       q.get('role'),
       'All roles',
     )}</select></div>
-    <div id="works"></div></article>`;
+    <div class="career"><input class="input" type="search" placeholder="Filter credits" aria-label="Filter credits" id="work-text"><div class="chips" id="career-years"></div></div>
+    <div id="works"></div><div id="peers"></div></article>`;
   follow({...p,kind:'person'});
   const more = app.querySelector('#bio-more');
   if (more)
@@ -113,8 +114,16 @@ export async function viewPerson(parts, q, alive) {
     };
   const type = app.querySelector('#work-type'),
     role = app.querySelector('#work-role');
+  const years=app.querySelector('#career-years'),text=app.querySelector('#work-text');
+  let decade=0;
+  const decades=[...new Set(p.works.filter(w=>w.year).map(w=>Math.floor(w.year/10)*10))].sort();
+  years.innerHTML=[0,...decades].map(y=>'<button class="chip" data-decade="'+y+'">'+(y?y+'s':'All years')+' · '+p.works.filter(w=>!y||Math.floor(w.year/10)*10===y).length+'</button>').join('');
+  years.onclick=e=>{if(e.target.dataset.decade){decade=Number(e.target.dataset.decade);render()}};
+  text.oninput=()=>render();
+  import('./explore.js').then(m=>alive()&&m.peers(p,known,app.querySelector('#peers'))).catch(()=>{});
   function render() {
-    const list = p.works.filter(
+    for(const b of years.children)b.setAttribute('aria-pressed',Number(b.dataset.decade)===decade);
+    const list = p.works.filter(w=>(!decade||Math.floor(w.year/10)*10===decade)&&w.title.toLowerCase().includes(text.value.trim().toLowerCase())).filter(
       (w) =>
         (!type.value || w.type === type.value) &&
         (!role.value || w.roles.some((r) => r.category === role.value)),

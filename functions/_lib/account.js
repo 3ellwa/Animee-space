@@ -156,22 +156,27 @@ async function login(request, env) {
   return json({ user: { id: user.id, name: user.name } }, 200, { 'Set-Cookie': await sessionCookie(env, user, request.url) });
 }
 
+import {options as viewerOptions} from './viewing.js';
 async function pull(env, user) {
   const { results } = await env.DB.prepare('SELECT anime_id AS a, s, ep, t, d, w, u, r FROM library WHERE user_id = ?')
     .bind(user.id).all();
-  return { owner: user.id, rows: results.map(r => ({ ...r, a: String(r.a) })), prefs: user.prefs, now: now() };
+  return { owner: user.account||user.id,...(user.viewer?{viewer:user.viewer}:{}), rows: results.map(r => ({ ...r, a: String(r.a) })), prefs: user.prefs, now: now() };
 }
 
 async function push(request, env, user) {
   const body = await readBody(request);
-  if (body.owner != null && body.owner !== user.id) throw fail(401, 'Account changed');
+  if (body.owner != null && body.owner !== (user.account||user.id)) throw fail(401, 'Account changed');
+  if(body.options&&['animee','cinemee'].includes(env.SITE)){
+    await usersDb(env).prepare("INSERT INTO viewers(site,uid,slot,name,avatar,accent,options) VALUES(?,?,?,'Main','moon','default',?) ON CONFLICT(site,uid,slot) DO UPDATE SET options=excluded.options").bind(env.SITE,user.account||user.id,user.viewer?.slot||0,JSON.stringify(viewerOptions(body.options))).run();
+  }
   const incoming = (Array.isArray(body.rows) ? body.rows : []).slice(0, MAX_ROWS_PER_PUSH).map(cleanRow).filter(Boolean);
   const stmts = [];
 
   // Playback prefs are the low 4 bits; the list-sharing bits (share.js) are left as they are.
   if (Number.isInteger(body.prefs) && body.prefs >= 0 && body.prefs < 16 && body.prefs !== (user.prefs & 15)) {
     // Accounts live in the shared users database; this runs on its own, not in the site's batch.
-    await usersDb(env).prepare('UPDATE users SET prefs = (prefs & ?) | ? WHERE id = ?').bind(SHARE_BITS, body.prefs, user.id).run();
+    if(user.account)await usersDb(env).prepare('UPDATE viewers SET prefs=? WHERE site=? AND uid=? AND slot=?').bind(body.prefs,env.SITE,user.account,user.viewer.slot).run();
+    else await usersDb(env).prepare('UPDATE users SET prefs = (prefs & ?) | ? WHERE id = ?').bind(SHARE_BITS, body.prefs, user.id).run();
     user.prefs = (user.prefs & SHARE_BITS) | body.prefs;
   }
 
@@ -247,6 +252,7 @@ export async function handleAccount(context, parts) {
         if (!row || !(await verifyPassword(String(body.password || ''), row.pass))) throw fail(401, 'Wrong password');
         // One account, several sites: clear its lists and requests on every site's database.
         for (const db of siteDatabases(env)) {
+          await db.prepare('DELETE FROM library WHERE user_id BETWEEN ? AND ?').bind(-user.id*8-4,-user.id*8-1).run();
           await db.batch([
             db.prepare('DELETE FROM library WHERE user_id = ?').bind(user.id),
             db.prepare('UPDATE requests SET user_id = NULL WHERE user_id = ?').bind(user.id),
@@ -269,6 +275,14 @@ export async function handleAccount(context, parts) {
     if (area === 'me') {
       const user = await currentUser(request, env);
       if (!user) throw fail(401, 'Not signed in');
+      if(['sync','library'].includes(action)&&['animee','cinemee'].includes(env.SITE)&&new URL(request.url).searchParams.has('viewer')){
+        const slot=Number(new URL(request.url).searchParams.get('viewer')||0);
+        if(!Number.isInteger(slot)||slot<0||slot>4)throw fail(400,'Invalid profile');
+        const v=await usersDb(env).prepare('SELECT slot,name,avatar,accent,prefs,options FROM viewers WHERE uid=? AND site=? AND slot=?').bind(user.id,env.SITE,slot).first();
+        if(slot&&!v)throw fail(404,'Missing profile');
+        if(v)user.viewer={...v,options:viewerOptions(JSON.parse(v.options))};
+        if(slot){user.account=user.id;user.id=-user.id*8-slot;user.prefs=v.prefs}
+      }
       if (action === 'library' && method === 'GET') return json(await pull(env, user));
       if (action === 'sync' && method === 'POST') return json(await push(request, env, user));
       if (action === 'share' && method === 'GET') {

@@ -356,3 +356,225 @@ label.club-banner {
   width: auto;
   max-width: 135px;
 }
+
+#mobile-dock {
+  display: none;
+}
+html:not([data-site='mangee']) .hero-bg {
+  filter: saturate(1.12) brightness(0.78);
+  background-position: 70% 30%;
+}
+html:not([data-site='mangee']) .hero-bg::after {
+  background:
+    linear-gradient(90deg, #08090bf7 0%, #08090bce 37%, #08090b21 89%),
+    linear-gradient(0deg, var(--ink), transparent 85%);
+}
+html:not([data-site='mangee']) .hero {
+  box-shadow: 0 16px 72px #0004;
+}
+html:not([data-site='mangee']) .person-intro {
+  padding: clamp(14px, 3vw, 42px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 0 0, rgb(var(--lime-rgb) / 0.16), transparent 70%), var(--graphite);
+}
+html:not([data-site='mangee']) .person-intro h1 {
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.career,
+.tonight,
+.release-box,
+.viewer-list,
+.guide-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.career .input {
+  max-width: 280px;
+}
+.career .chip[aria-pressed='true'],
+.viewer-list [aria-pressed='true'],
+#guide [aria-pressed='true'],
+#credits-body [aria-pressed='true'] {
+  background: var(--accent);
+  color: #111;
+}
+.career .chips {
+  flex: 1;
+  min-width: 220px;
+}
+.tonight {
+  padding: 16px 20px;
+  border: 1px solid #ffffff15;
+  background: linear-gradient(110deg, rgb(var(--lime-rgb) / 0.08), #ffffff03);
+  border-radius: 18px;
+  font-size: 14px;
+}
+.tonight a:first-child {
+  margin-right: auto;
+  font-size: 16px;
+}
+.tonight b,
+.tonight a:hover,
+.guide-line span,
+.release-box b {
+  color: var(--accent);
+}
+.tonight b {
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.guide-line {
+  border-bottom: 1px solid #ffffff12;
+  padding: 10px 0;
+}
+.guide-line a {
+  flex: 1;
+  min-width: 100px;
+}
+.explore-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.explore-panel .filter-row,
+.explore-panel .chips,
+.matches {
+  margin: 14px 0;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.explore-panel .input,
+.explore-panel input {
+  max-width: 100%;
+}
+.explore-panel .filter-row .input {
+  min-width: 110px;
+  flex: 1;
+  width: auto;
+}
+.explore-panel .chip {
+  white-space: normal;
+  height: auto;
+  min-height: 38px;
+}
+.matches {
+  max-height: 340px;
+  overflow: auto;
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.party-tools .chips {
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.player .party-emoji {
+  z-index: 9;
+  pointer-events: none;
+}
+#app > .loader:first-child {
+  position: relative;
+}
+html:not([data-site='mangee']) #app > .loader:only-child {
+  min-height: 45vh;
+  background: linear-gradient(100deg, #ffffff04, #ffffff0d, #ffffff04);
+  border-radius: 22px;
+}
+html:not([data-site='mangee']) .shelf-track > .loader:only-child {
+  flex: 1;
+  height: clamp(160px, 22vw, 280px);
+  background: repeating-linear-gradient(90deg, #ffffff07 0 14%, transparent 14% 15%);
+  border-radius: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.tv):not([data-site='mangee']) .hero-bg {
+    animation: pan-art 18s ease-in-out infinite alternate;
+  }
+  html:not(.tv):not([data-site='mangee']) #app > .hero,
+  html:not(.tv):not([data-site='mangee']) #app > .credits-view,
+  html:not(.tv):not([data-site='mangee']) #app > .page-title {
+    animation: arrive 0.28s ease-out;
+  }
+  html:not([data-site='mangee']) #app > .loader:only-child {
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+}
+@keyframes pan-art {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.09) translateX(-1%);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0.3;
+    translate: 0 6px;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (max-width: 740px) {
+  html:not(.tv):not(.watching) body:not([data-view='admin']) #mobile-dock {
+    position: fixed;
+    display: flex;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    z-index: 45;
+    justify-content: space-around;
+    background: #101116f5;
+    backdrop-filter: blur(24px);
+    border: 1px solid #ffffff1c;
+    box-shadow: 0 12px 32px #0008;
+    padding: 7px 2px;
+    border-radius: 21px;
+  }
+  #mobile-dock a {
+    font-size: 11px;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    min-width: 48px;
+    padding: 4px;
+    color: var(--fog);
+  }
+  #mobile-dock svg {
+    width: 21px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  #mobile-dock a[aria-current='page'] {
+    color: var(--accent);
+  }
+  html:not([data-site='mangee']) body {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  html:not([data-site='mangee']) .hero-bg::after {
+    background: linear-gradient(0deg, #090a0d 6%, #090a0dd9 54%, #090a0d50);
+  }
+  .tonight {
+    gap: 14px;
+    padding: 14px;
+    font-size: 13px;
+  }
+  .tonight b {
+    display: block;
+    margin: 4px 0;
+  }
+  .career .input {
+    max-width: 100%;
+  }
+}

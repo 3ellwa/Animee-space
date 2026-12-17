@@ -209,9 +209,9 @@ export async function viewPick(alive) {
         : candidates.filter((a) => a.episodes && a.episodes >= length[2] && a.episodes <= length[3]);
       const seen = new Set([liked?.id].filter(Boolean));
       candidates = unstarted(candidates.filter((a) => !seen.has(a.id) && seen.add(a.id)));
-      const picks = shuffle(candidates.slice(0, 36)).slice(0, 12);
+      const picks = shuffle(candidates.slice(0, 36)).slice(0, form.has('one')?1:12);
       out.innerHTML = picks.length
-        ? section(`Your ${picks.length} picks`, grid(picks), '<button class="link-btn" type="button" id="reroll">Shuffle again</button>')
+        ? section(picks.length===1?'Tonight’s pick':`Your ${picks.length} picks`, grid(picks), '<button class="link-btn" type="button" id="reroll">Shuffle again</button>')
         : '<div class="empty"><p>Nothing matched all of that. Try a different length or fewer choices.</p></div>';
       const reroll = document.getElementById('reroll');
       if (reroll) reroll.onclick = () => e.target.requestSubmit();

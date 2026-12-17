@@ -6,6 +6,7 @@ import { handleAccount } from '../_lib/account.js';
 import { handleReport } from '../_lib/reports.js';
 import { handleCalendar } from '../_lib/calendar.js';
 import {trending} from '../_lib/dashboard.js';
+import {viewing} from '../_lib/viewing.js';
 import {community} from '../_lib/community.js';
 import { handleRequests } from '../_lib/requests.js';
 import { handleNotice } from '../_lib/notice.js';
@@ -72,6 +73,7 @@ export async function onRequest(ctx) {
   const { request, params } = ctx;
   const url = new URL(request.url);
   const parts = Array.isArray(params.path) ? params.path : String(params.path || '').split('/').filter(Boolean);
+  if(parts[0]==='viewing'&&['votes','rooms','profiles'].includes(parts[1]))return viewing(ctx);
   if(parts[0]==='trending')return trending(ctx.env);
   if(parts[0]==='community')return community(ctx);
   if (parts[0]==='metrics') return collect(ctx).catch(()=>new Response(null,{status:204}));

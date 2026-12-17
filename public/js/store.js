@@ -15,7 +15,23 @@ import { BRAND, IS_CINEMEE, IS_MANGEE } from './site.js';
 
 // Legacy unowned records stay in guest storage. Never silently assign them to a login.
 let scope = '';
-const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'discovery', 'recap', 'settingsDirty', 'pendingPrefs'].includes(key) ? scope : '') + key;
+export let viewer=0;
+export function chooseViewer(n){
+ if(!sync.user||IS_MANGEE)return;
+ sessionStorage.setItem('viewer:'+sync.user.id,String(n));
+ location.reload()
+}
+function appearance(v){
+ const colors={mint:'#7af2cb',sky:'#80cfff',peach:'#ffb68e',lilac:'#c9a4ff'};
+ if(typeof document==='undefined')return;
+ const root=document.documentElement;
+ if(colors[v?.accent])root.style.setProperty('--accent',colors[v.accent]);else root?.style?.removeProperty?.('--accent');
+ const a=document.getElementById?.('nav-account');
+ if(a&&v&&viewer)a.textContent=v.name;
+}
+const viewerQuery=()=>IS_MANGEE?'':'?viewer='+viewer;
+const syncedOptions=()=>Object.fromEntries(['countdown','skipFiller','showContinue','hideStarted','titles'].map(k=>[k,settings[k]]));
+const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'discovery', 'recap', 'viewerStyle', 'settingsDirty', 'pendingPrefs'].includes(key)||viewer&&key==='settings' ? scope : '') + key;
 const read = (key, fallback) => {
   try { const raw = localStorage.getItem(storageKey(key)); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
 };
@@ -491,14 +507,15 @@ export const sync = {
       const stateOf = (id) => (lib[id] ? JSON.stringify(toRow(lib[id])) : 'gone');
       const sent = new Map(rows.map((r) => [r.a, stateOf(r.a)]));
       const prefs = prefsBits();
-      const res = await post('/me/sync', { owner: owner.id, rows, ...(sendPrefs ? { prefs } : {}) }, { keepalive });
+      const snapshot=syncedOptions();
+      const res = await post('/me/sync'+(viewer?viewerQuery():''), { owner: owner.id, rows, ...(sendPrefs ? { prefs,...(!IS_MANGEE?{options:snapshot}:{}) } : {}) }, { keepalive });
       if (owner !== this.user) return;
       // only clear what didn't change again while the request was in flight
       const changed = new Set(ids.filter((id) => stateOf(id) !== sent.get(id)));
       ids.forEach((id) => { if (!changed.has(id)) dirty.delete(id); });
       learnClock(res.now);
       res.rows.forEach((row) => { if (!changed.has(String(row.a))) adopt(row); });
-      if (sendPrefs && prefs === prefsBits()) write('settingsDirty', false);
+      if (sendPrefs && prefs === prefsBits() && JSON.stringify(snapshot)===JSON.stringify(syncedOptions())) write('settingsDirty', false);
       saveLib();
       this.lastSync = Date.now();
       emit({ user: this.user, synced: true });
@@ -534,7 +551,7 @@ export const sync = {
   async pull() {
     const owner = this.user;
     if (!owner) return;
-    const res = await fetch('/api/me/library', { credentials: 'same-origin' });
+    const res = await fetch('/api/me/library'+viewerQuery(), { credentials: 'same-origin' });
     if (owner !== this.user) return;
     if (res.status === 401) return this.signedOut();
     if (!res.ok) return;
@@ -555,6 +572,10 @@ export const sync = {
     }
     // anything only this browser has gets uploaded
     for (const id of Object.keys(lib)) if (!server.has(String(id))) dirty.add(String(id));
+    if(data.viewer){
+      write('viewerStyle',data.viewer);appearance(data.viewer);
+      if(!read('settingsDirty',false))settings={...settings,...data.viewer.options};
+    }
     if (!read('settingsDirty', false)) applyPrefs(data.prefs);
     saveLib();
     this.lastSync = Date.now();
@@ -575,7 +596,12 @@ function switchUser(user) {
   clearTimeout(sync.timer);
   Object.assign(sync, { user, timer: null, busy: false, pulling: null, lastSync: null });
   metaTried.clear();
-  scope = user ? 'account:' + user.id + ':' + user.name + ':' : '';
+  const prev=viewer;
+  viewer=0;
+  if(user&&!IS_MANGEE)try{const n=Number(sessionStorage.getItem('viewer:'+user.id));if(Number.isInteger(n)&&n>0&&n<=4)viewer=n}catch{}
+  scope = user ? 'account:' + user.id + ':' + user.name + ':'+(viewer?'viewer:'+viewer+':':'') : '';
+  if(prev||viewer)settings={autoplay:true,autoskip:false,category:'sub',provider:'',titles:'english',showContinue:true,hideStarted:false,alertsFor:'both',...read('settings',{})};
+  if(!IS_MANGEE)appearance(read('viewerStyle',null));
   lib = read('lib', {});
   dirty = new Set(read('dirty', []));
   history = read('history', []);
