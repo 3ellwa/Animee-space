@@ -30,7 +30,7 @@ const json = (data, status = 200, ttl = 0) => new Response(JSON.stringify(data),
 async function cached(ctx, ttl, fn) {
   const cache = globalThis.caches?.default;
   const url = new URL(ctx.request.url);
-  url.searchParams.set('__cachev', ctx.env?.SITE === 'cinemee' ? '16' : '15');
+  url.searchParams.set('__cachev', '17');
   const key = new Request(url.toString(), { method: 'GET' });
   if (cache) {
     const hit = await cache.match(key).catch(() => null);
@@ -148,13 +148,19 @@ export async function onRequest(ctx) {
       }));
       return { out };
     });
+    if (a === 'directory' && b) {
+      const q = (url.searchParams.get('q') || '').trim().slice(0,80);
+      const page = Math.min(100,Math.max(1,parseInt(url.searchParams.get('page'),10)||1));
+      if (!c && !q) return json({items:[]});
+      return await cached(ctx,1800,()=>cat.directory(b,c,q,page));
+    }
     if (a === 'search' && !b) return await cached(ctx, 600, async () => {
       const p = url.searchParams;
       return cat.searchAnime({
         query: p.get('q'), page: p.get('page'), type: p.get('type'), status: p.get('status'),
         rating: p.get('rating'), season: p.get('season'), year: p.get('year'), score: p.get('score'),
         genres: p.get('genres') || p.get('genre'), order: p.get('order'),
-        letter: p.get('letter'), studio: p.get('studio'),
+        minutes:p.get('minutes'), lang:p.get('lang'), letter: p.get('letter'), studio: p.get('studio'),
       });
     });
     if (a === 'list' && b && !c) return await cached(ctx, 1800, async () => cat.getList(b, url.searchParams.get('limit')));

@@ -1,3 +1,4 @@
+import * as discovery from './views/discovery.js';
 import { castPreview, viewCredits, viewPerson } from './views/people.js';
 import { episodeLabel } from './episodes.js';
 import { rememberPosition, restorePosition } from './return-position.js';
@@ -246,7 +247,7 @@ export const slugify = (t) => String(t || '').normalize('NFKD').replace(/[\u0300
 // animee: /anime/123/slug. cinemee: /movie/5501/fight-club or /tv/13992/game-of-thrones.
 export const animeHref = (a) => `/${IS_CINEMEE ? (/1$/.test(String(a.id)) ? 'movie' : 'tv') : IS_MANGEE ? 'manga' : 'anime'}/${a.id}${a.title ? '/' + slugify(a.title) : ''}`;
 export function go(url, { replace = false } = {}) {
-  if (IS_CINEMEE && !replace) rememberPosition();
+  if (!replace) rememberPosition();
   history[replace ? 'replaceState' : 'pushState'](null, '', url);
   route();
 }
@@ -707,6 +708,8 @@ export function selectField(name, label, options, value, anyLabel) {
 }
 
 export async function viewSearch(q, alive) {
+  if (q.has('scope')) return discovery.directory(q,alive);
+  q = discovery.defaults(q);
   // Older links used ?genre=; treat it like ?genres=.
   if (q.get('genre') && !q.get('genres')) { q.set('genres', q.get('genre')); q.delete('genre'); }
   const picked = (q.get('genres') || '').split(',').filter(Boolean);
@@ -720,6 +723,7 @@ export async function viewSearch(q, alive) {
 
   app.innerHTML = `
     <h1 class="page-title">${esc(heading)}</h1>
+    ${discovery.nav(q)}
     <form class="filters" id="filters">
       ${q.get('studio') ? `<input type="hidden" name="studio" value="${esc(q.get('studio'))}"><input type="hidden" name="studioName" value="${esc(q.get('studioName') || '')}">` : ''}
       <div class="filter-row">
@@ -733,6 +737,7 @@ export async function viewSearch(q, alive) {
       <details class="more-filters"${[...q.keys()].some((k) => !['q', 'page', 'type'].includes(k)) ? ' open' : ''}>
       <summary class="btn sm">⚙ Filters</summary>
       <div class="filter-grid">
+        ${discovery.filters(q,genres)}
         ${selectField('type', 'Type', TYPE_OPTIONS, q.get('type') || '', 'Any type')}
         ${selectField('status', 'Status', STATUS_OPTIONS, q.get('status') || '', 'Any status')}
         ${IS_CINEMEE ? '' : selectField('season', 'Season', SEASON_OPTIONS, q.get('season') || '', 'Any season')}
@@ -746,11 +751,12 @@ export async function viewSearch(q, alive) {
         <div class="chips">${genres.map((g) => `<label class="chip check"><input type="checkbox" name="genres" value="${esc(g)}"${picked.includes(g) ? ' checked' : ''}> ${esc(g)}</label>`).join('')}</div>
       </details>
       </details>
-      ${[...q.keys()].some((k) => k !== 'page') ? '<a class="link-btn" href="/search">Clear all filters</a>' : ''}
+      ${[...q.keys()].some((k) => k !== 'page') ? '<a class="link-btn" href="/search?reset=1">Clear all filters</a>' : ''}
     </form>
     <div id="results">${loader()}</div>`;
 
   const form = document.getElementById('filters');
+  discovery.searchTools(form,q);
   const submit = () => {
     const params = new URLSearchParams();
     const chosen = [];
@@ -760,6 +766,8 @@ export async function viewSearch(q, alive) {
       if (key === 'genres') chosen.push(v); else params.set(key, v);
     }
     if (chosen.length) params.set('genres', chosen.join(','));
+    if (IS_CINEMEE && params.has('q')) params.delete('minutes');
+    if (![...params.keys()].length) params.set('reset','1');
     go('/search' + (params.toString() ? '?' + params.toString() : ''));
   };
   form.onsubmit = (e) => { e.preventDefault(); submit(); };
@@ -770,6 +778,7 @@ export async function viewSearch(q, alive) {
   });
 
   const params = new URLSearchParams(q);
+  for (const key of ['reset','hideDone','exclude']) params.delete(key);
   const d = await api('/search?' + params.toString());
   if (!alive()) return;
   const note = d.approximate ? `<p class="card-meta">No exact match for “${esc(q.get('q'))}”. Showing close matches.</p>`
@@ -789,8 +798,8 @@ export async function viewSearch(q, alive) {
     </div>` : '';
   // Hidden genres stay out of browsing (not out of a title search, and not when that genre is picked).
   const pickedGenres = (q.get('genres') || '').split(',').filter(Boolean);
-  const results = q.get('q') ? d.results || [] : withoutHiddenGenres(d.results || [], pickedGenres);
-  const count = info.total ? `<p class="card-meta result-count">${Number(info.total).toLocaleString()} title${info.total === 1 ? '' : 's'}</p>` : '';
+  const results = discovery.filterRows(q.get('q') ? d.results || [] : withoutHiddenGenres(d.results || [], pickedGenres),q);
+  const count = q.has('exclude')||q.has('hideDone')||q.has('minutes')||q.has('lang') ? '<p class="card-meta">'+results.length+' matches on this page</p>' : info.total ? `<p class="card-meta result-count">${Number(info.total).toLocaleString()} title${info.total === 1 ? '' : 's'}</p>` : '';
   document.getElementById('results').innerHTML = count + note +
     '<div id="genre-top"></div>' +
     '<div class="section">' + (results.length ? grid(results) : `<div class="empty"><h2>No matches found</h2><p>Try a different title or fewer filters.</p>${q.get('q') ? `<p>Looking for ${SIBLING.what}? <a href="${esc(SIBLING.origin)}/search?q=${encodeURIComponent(q.get('q'))}">Search “${esc(q.get('q'))}” on ${SIBLING.name} ↗</a></p>` : ''}</div>`) + '</div>' + pager;
@@ -887,6 +896,7 @@ export function loadExtras(id, alive, slots) {
     if (!alive()) return;
     const chars = slots.chars && document.getElementById(slots.chars);
     if (chars && IS_CINEMEE) chars.innerHTML = castPreview(x.characters || []);
+    else if (chars && !IS_MANGEE && x.characters?.length) discovery.cast(chars,x.characters);
     else if (chars && x.characters?.length) chars.innerHTML = section(IS_CINEMEE ? 'Cast' : 'Characters & voice actors', `<div class="chars">${x.characters.map((c) => `
       <div class="char">
         <div><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}<small>${esc(c.role)}</small></span></div>
@@ -1208,6 +1218,7 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
   if (!alive()) return;
   document.title = `${a.title} · ${BRAND.title}`;
   store.rememberMeta(a);
+  discovery.rememberTitle(a);
   // Old or slug-less links settle on the show's one canonical address.
   if (location.pathname !== animeHref(a)) history.replaceState(null, '', animeHref(a) + location.search);
   if (IS_CINEMEE && query.has('credits')) return viewCredits(a, query, alive);
@@ -1279,7 +1290,7 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
             ${IS_CINEMEE && a.nextAiring?.airDate ? `<div><b>Next episode</b><span>S${a.nextAiring.season} · E${a.nextAiring.episode}, ${a.nextAiring.airingAt ? new Date(a.nextAiring.airingAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : new Date(a.nextAiring.airDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>` : ''}
             ${IS_CINEMEE && a.rating ? `<div><b>Rated</b><span>${esc(a.rating)}</span></div>` : ''}
             ${a.season ? `<div><b>Season</b><span>${SEASON[a.season]} ${a.year || ''}</span></div>` : ''}
-            ${a.studios.length ? `<div><b>${IS_CINEMEE && !isMovie(a) ? 'Network' : IS_MANGEE ? 'By' : 'Studio'}</b><span>${(a.studioLinks?.length ? a.studioLinks.map((st) => `<a href="/search?studio=${st.id}&studioName=${encodeURIComponent(st.name)}">${esc(st.name)}</a>`) : a.studios.map(esc)).join(', ')}</span></div>` : ''}
+            ${a.studios.length ? `<div><b>${IS_CINEMEE && !isMovie(a) ? 'Network' : IS_MANGEE ? 'By' : 'Studio'}</b><span>${discovery.creatorLinks(a)}</span></div>` : ''}
             ${a.source ? `<div><b>Source</b><span>${esc(a.source.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()))}</span></div>` : ''}
             ${a.popularity ? `<div><b>${IS_CINEMEE ? 'Votes' : IS_MANGEE ? 'Followers' : 'Members'}</b><span>${a.popularity.toLocaleString()}</span></div>` : ''}
             ${a.synonyms.length ? `<div><b>Also</b><span>${esc(a.synonyms.slice(0, 3).join(', '))}</span></div>` : ''}
@@ -1460,12 +1471,12 @@ window.addEventListener('animee:navigate', () => {
 setupSearch();
 // Old #/ links (shared before paths existed) become real paths.
 if (location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1) || '/');
-if (IS_CINEMEE) history.scrollRestoration = 'manual';
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 window.addEventListener('popstate', async event => {
   const ready = route();
   const token = navToken;
   await ready;
-  if (IS_CINEMEE) restorePosition(event.state?.position, () => token === navToken);
+  restorePosition(event.state?.position, () => token === navToken);
 });
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -1476,7 +1487,7 @@ document.addEventListener('click', (e) => {
   if (a.getAttribute('href').startsWith('#')) return; // in-page anchors such as the skip link
   e.preventDefault();
   if (path + a.search === location.pathname + location.search) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  if (IS_CINEMEE) a.focus({ preventScroll: true });
+  a.focus({ preventScroll: true });
   go(path + a.search + a.hash);
 });
 

@@ -123,6 +123,7 @@ export function normalize(raw, typeHint) {
   return {
     id: encodeId(type, raw.id),
     tmdbId: raw.id,
+    originalLanguage:raw.original_language,
     mediaType: type,
     title: title || 'Untitled',
     titleRomaji: original && original !== title ? original : null,
@@ -415,6 +416,8 @@ export async function searchAnime(input = {}) {
       include_adult: false,
       sort_by: order.replace('{date}', side === 'movie' ? 'primary_release_date' : 'first_air_date').replace('{title}', side === 'movie' ? 'original_title' : 'original_name'),
       with_genres: ids.join(','),
+      'with_runtime.lte': [30,60,90,120].includes(Number(input.minutes))?Number(input.minutes):null,
+      with_original_language: /^[a-z]{2}$/.test(input.lang||'')?input.lang:null,
       [side === 'movie' ? 'primary_release_year' : 'first_air_date_year']: yearValue,
       'vote_average.gte': score,
       // Sorting by score or date needs enough votes to mean something.
@@ -585,4 +588,14 @@ export async function getPerson(id, summary = false) {
     }
   }
   return { ...profile, works: [...works.values()].sort((a,b) => b.year - a.year || b.votes - a.votes) };
+}
+
+export async function directory(kind,id,q,page) {
+  if (!['person','collection'].includes(kind) || (id && (kind!=='collection'|| !/^[1-9]\d{0,9}$/.test(id)))) throw fail(404,'Unknown profile');
+  if(id){
+    const d=await request('/collection/'+id);
+    return {kind,id,name:d.name,image:img(d.poster_path,'w342'),works:(d.parts||[]).map(x=>normalize(x,'movie')).filter(Boolean).sort((a,b)=>a.year-b.year)};
+  }
+  const d=await request('/search/'+kind,{query:q,page,include_adult:false});
+  return {items:(d.results||[]).filter(x=>!x.adult).map(x=>({kind,id:String(x.id),name:x.name,image:img(x.profile_path||x.poster_path,'w185'),subtitle:x.known_for_department||''})),more:page<d.total_pages};
 }

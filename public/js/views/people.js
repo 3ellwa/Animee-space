@@ -1,3 +1,4 @@
+import {follow,nav} from './discovery.js';
 import { api } from '../api.js';
 import { getEntry, watchedSet } from '../store.js';
 import { app, animeHref, esc, slugify, viewNotFound } from '../app.js';
@@ -80,9 +81,9 @@ export async function viewPerson(parts, q, alive) {
       )
       .join('');
   const bio = p.bio || '';
-  app.innerHTML = `<article class="credits-view">
+  app.innerHTML = nav(new URLSearchParams({scope:"person"})) + `<article class="credits-view">
     <header class="person-intro">${picture(p.name, p.image)}<div>
-      <strong class="credit-link">${esc(p.department || 'Film & TV')}</strong><h1>${esc(p.name)}</h1>
+      <strong class="credit-link">${esc(p.department || 'Film & TV')}</strong><h1>${esc(p.name)}</h1><button id="creator-follow" class="btn">Follow</button>
       <p class="card-meta">${esc([p.born && 'Born ' + date(p.born), p.birthplace, p.died && 'Died ' + date(p.died)].filter(Boolean).join(' · '))}</p>
       ${bio ? `<p class="person-bio">${esc(bio)}</p>${bio.length > 260 ? '<button type="button" id="bio-more" class="credit-link" aria-expanded="false">Read more</button>' : ''}` : ''}
     </div></header>
@@ -102,6 +103,7 @@ export async function viewPerson(parts, q, alive) {
       'All roles',
     )}</select></div>
     <div id="works"></div></article>`;
+  follow({...p,kind:'person'});
   const more = app.querySelector('#bio-more');
   if (more)
     more.onclick = () => {

@@ -2,6 +2,11 @@
 
 Everything needed to pick this project up cold. For what changed when, see `docs/CHANGELOG.md`.
 
+## Discovery (December 17)
+
+Search categories use /search?scope=character, voice, studio, person, collection, creator or saved. The site determines which are available. Profile links preserve provider IDs. The Worker routes /api/directory/{kind}/{id} to the current catalogue. TMDB people retain the /person/tmdb route. Long anime credits have a local title/role filter.
+Search → Saved is browser-local, scoped to the current account or guest. Credit checks are manual and compare the returned catalogue page with the previous snapshot. No notification service or D1 change. Test via node e2e/discovery.mjs. The separate Mangee reader redesign is skipped.
+
 ## December 17 release
 
 See AGENTS.md for release checks. Migration 0006_progress_reset.sql is applied on all three production databases. The library r column tracks watched resets. Legacy browser records remain available as guest data. Use Settings backup and restore for an explicit transfer.

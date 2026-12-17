@@ -14,7 +14,7 @@ import { BRAND, IS_CINEMEE, IS_MANGEE } from './site.js';
 
 // Legacy unowned records stay in guest storage. Never silently assign them to a login.
 let scope = '';
-const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'settingsDirty', 'pendingPrefs'].includes(key) ? scope : '') + key;
+const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'discovery', 'settingsDirty', 'pendingPrefs'].includes(key) ? scope : '') + key;
 const read = (key, fallback) => {
   try { const raw = localStorage.getItem(storageKey(key)); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
 };
@@ -234,7 +234,11 @@ export function addHistory({ animeId, ep, title, cover }) {
     .slice(0, HISTORY_MAX);
   write('history', history);
 }
-export function clearHistory() { history = []; write('history', history); }
+export const discoveryData = () => read('discovery', {});
+export function saveDiscovery(data) {
+  try { localStorage.setItem(storageKey('discovery'), JSON.stringify(data)); return true; } catch { return false; }
+}
+export function clearHistory() { saveDiscovery({...discoveryData(),recent:[]}); history = []; write('history', history); }
 /** Removes entries (all episodes of a show when ep is omitted); returns what was removed, for undo. */
 export function removeHistory(animeId, ep) {
   const id = String(animeId);
@@ -592,7 +596,7 @@ export async function login(username, password) {
 export async function logout({ everywhere = false, clearLocal = false } = {}) {
   await sync.push().catch(() => {});
   await post(everywhere ? '/auth/logout-all' : '/auth/logout');
-  if (clearLocal) { lib = {}; dirty = new Set(); saveLib(); clearHistory(); }
+  if (clearLocal) { lib = {}; dirty = new Set(); saveLib(); clearHistory(); saveDiscovery({}); }
   sync.signedOut();
 }
 export const currentUser = () => sync.user;

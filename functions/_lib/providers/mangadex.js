@@ -160,6 +160,10 @@ export function normalize(m, id, stats = null) {
     nextAiring: null,
     description: String(pick(a.description) || '').replace(/\[(?:\/)?[a-z]+[^\]]*\]/gi, '').replace(/\r\n/g, '\n').trim(),
     studios: [...new Set(people)].slice(0, 3),
+    creators: [...new Set([...rel(m,'author'),...rel(m,'artist')].map(r=>r.id))].map(id=>{
+      const roles=m.relationships.filter(r=>r.id===id && ['author','artist'].includes(r.type));
+      return {kind:'creator',id,name:roles[0]?.attributes?.name,subtitle:roles.map(r=>r.type==='author'?'Writer':'Artist').join(' & ')};
+    }).filter(c=>c.id && c.name),
     studioLinks: [],
     characters: [],
     relations: [],
@@ -285,6 +289,7 @@ export async function searchAnime(input = {}) {
   const status = { airing: ['ongoing'], complete: ['completed'], upcoming: ['hiatus'] }[String(input.status || '')] || undefined;
   const params = {
     ...BASE,
+    availableTranslatedLanguage:['ar','en'].includes(input.lang)?[input.lang]:undefined,
     title: query || undefined,
     includedTags: tags.length ? tags : undefined,
     status,
@@ -463,3 +468,15 @@ export async function getRandom() {
 
 // ---------- no schedule for manga ----------
 export async function getSchedule(day) { return { day, results: [] }; }
+
+export async function directory(kind,id,q,page) {
+  if (kind!=='creator' || (id && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) throw fail(404,'Unknown creator');
+  const person=d=>({kind,id:d.id,name:d.attributes.name,image:d.attributes.imageUrl});
+  if (!id) {
+    const d=await request('/author',{name:q,limit:16,offset:(page-1)*16});
+    return {items:d.data.map(person),more:page*16<d.total};
+  }
+  const [profile,books]=await Promise.all([request('/author/'+id),request('/manga',{...BASE,authorOrArtist:id,includes:['author','artist','cover_art'],limit:32,offset:(page-1)*32,'order[year]':'desc'})]);
+  const works=await list(books.data.filter(m=>m.relationships.some(r=>r.id===id)));
+  return {...person(profile.data),works,more:page*32<books.total};
+}

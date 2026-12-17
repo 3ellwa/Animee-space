@@ -1,3 +1,9 @@
+## December 17, 2026 — Character and creator discovery
+
+- Animee now connects characters, voice actors, production staff and studios. Switch the cast language where English and Japanese credits are available.
+- Cinemee search includes people and collections. Mangee links writers and artists to their work.
+- Added saved searches, default filters, recent titles, browser-local follows, manual credit checks and Arabic search suggestions. Page-local filtering can narrow a page to zero results. Source availability determines coverage.
+
 ## December 17, 2026 — Cinemee profiles and site fixes
 
 - Cinemee now links cast and crew to TMDB profiles with filterable filmographies. Back restores focus. Episode jumps understand season numbers while saved links keep global numbering.

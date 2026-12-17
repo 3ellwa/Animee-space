@@ -492,12 +492,15 @@ export async function getExtras(rawId) {
     .sort((a, b) => (a.role === 'Main' ? 0 : 1) - (b.role === 'Main' ? 0 : 1) || number(b.favorites) - number(a.favorites))
     .slice(0, 12)
     .map(row => {
-      const va = (row.voice_actors || []).find(v => v.language === 'Japanese') || null;
+      const voices = (row.voice_actors || []).filter(v => ['Japanese','English'].includes(v.language) && v.person?.name)
+        .map(v => ({...identity(v.person,'voice'),name:v.person.name,language:v.language}));
+      const va = voices.find(v=>v.language==='Japanese');
       return {
+        id:row.character?.mal_id, kind:'character', voices,
         name: text(row.character?.name),
         role: text(row.role),
         image: first(row.character?.images?.webp?.image_url, row.character?.images?.jpg?.image_url, null),
-        va: va ? { name: text(va.person?.name), image: first(va.person?.images?.jpg?.image_url, null) } : null,
+        va: va || null,
       };
     })
     .filter(person => person.name);
@@ -617,4 +620,38 @@ export async function getSources(rawId, rawEpisode, language = 'sub') {
   const lang = language === 'dub' ? 'dub' : 'sub';
   const embedUrl = EMBED + '/stream/mal/' + encodeURIComponent(id) + '/' + episode + '/' + lang;
   return { embedUrl, embedOrigin: EMBED, language: lang, events: ['time', 'complete', 'error', 'watching-log'] };
+}
+
+const directoryPaths = new Map([['character','characters'],['voice','people'],['studio','producers']]);
+function identity(d,kind) {
+  const name = d?.name || d?.titles?.[0]?.title;
+  if (!name || !d.mal_id) return null;
+  return { kind, id:String(d.mal_id), name, image:imageOf(d), subtitle:d.name_kanji || d.given_name || '' };
+}
+export async function directory(kind,id,q,page) {
+  const path = directoryPaths.get(kind);
+  if (!path || (id && !/^[1-9]\d{0,9}$/.test(id))) throw fail(404,'Unknown profile');
+  if (!id) {
+    const d = await request('/'+path+'?'+new URLSearchParams({q,page,limit:16,'sfw-strict':true}));
+    return { items:listData(d).map(x=>identity(x,kind)).filter(Boolean), more:!!d.pagination?.has_next_page };
+  }
+  const d=(await request('/'+path+'/'+id+(kind==='studio'?'':'/full')+'?sfw-strict=true')).data;
+  const p=identity(d,kind);
+  if (!p) throw fail(404,'No profile found');
+  if (kind==='studio') return { ...p, note:d.established?.slice(0,4), studio:true };
+  const voices=kind==='character' ? (d.voices||[]).filter(x=>['English','Japanese'].includes(x.language)).flatMap(x=>{
+    const person=identity(x.person,'voice');
+    return person?[{...person,subtitle:x.language}]:[];
+  }) : [];
+  const credits=new Map();
+  for (const row of [...(kind==='voice'?d.voices||[]:[]),...(d.anime||[])]) {
+    const a=row.anime;
+    if (!a?.mal_id || !a.title || a.adult) continue;
+    const c=credits.get(a.mal_id)||{id:String(a.mal_id),title:a.title,cover:imageOf(a),roles:[]};
+    const ch=identity(row.character,'character');
+    const name=ch?.name || row.position || row.role;
+    if (name && !c.roles.some(x=>x.name===name)) c.roles.push(ch || {name});
+    credits.set(a.mal_id,c);
+  }
+  return {...p, voices, works:[...credits.values()], aliases:[d.name_kanji,...(d.nicknames||[]),...(d.alternate_names||[])].filter(Boolean).slice(0,5)};
 }
