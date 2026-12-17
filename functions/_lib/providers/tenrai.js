@@ -34,7 +34,8 @@ GENRE_IDS.Thriller = 41;
 
 const TYPES = ['tv', 'movie', 'ova', 'ona', 'special', 'music'];
 const STATUSES = ['airing', 'complete', 'upcoming'];
-const RATINGS = ['g', 'pg', 'pg13', 'r17'];
+// Search eligibility is independent of rating classification.
+const SEARCH_RATINGS = ['g', 'pg', 'pg13', 'r17'];
 const ORDERS = {
   popular: ['members', 'desc'],
   score: ['score', 'desc'],
@@ -234,7 +235,7 @@ export function cleanFilters(input = {}) {
     page: Math.min(200, Math.max(1, Number(input.page) || 1)),
     type: pick(input.type, TYPES),
     status: pick(input.status, STATUSES),
-    rating: pick(input.rating, RATINGS),
+    rating: pick(input.rating, SEARCH_RATINGS),
     season: pick(input.season, Object.keys(SEASONS)),
     year: Number.isInteger(year) && year >= 1917 && year <= 2100 ? year : null,
     score: [5, 6, 7, 8, 9].includes(score) ? score : null,
@@ -336,8 +337,10 @@ async function seasonalBrowse(filters) {
   all.sort(by);
   return { results: all, pageInfo: { currentPage: 1, lastPage: 1, hasNextPage: false, total: all.length }, approximate: false, seasonal: true };
 }
-function ratingKey(rating) {
+export function ratingKey(rating) {
   const r = String(rating || '').toLowerCase();
+  if (/^r\+(?:$|[\s-])/.test(r)) return 'rplus';
+  if (/^rx(?:$|[\s-])/.test(r)) return 'rx';
   if (r.startsWith('g ')) return 'g';
   if (r.startsWith('pg-13')) return 'pg13';
   if (r.startsWith('pg')) return 'pg';
