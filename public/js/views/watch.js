@@ -1,3 +1,4 @@
+import * as metrics from '../metrics.js';
 import { rememberEpisodes, findJump } from '../episodes.js';
 // Split out of app.js (see app.js for the router and shared helpers).
 import { api } from '../api.js';
@@ -49,6 +50,8 @@ export async function viewWatch(id, query, alive) {
   if (!alive()) return;
   document.title = `Watch ${a.title} · ${BRAND.title}`;
   store.rememberMeta(a);
+  const meter=metrics.telemetry(a);
+  onCleanup(()=>meter.close());
   const episodes = epData.episodes;
   if (IS_CINEMEE) rememberEpisodes(a.id, episodes);
 
@@ -232,6 +235,8 @@ export async function viewWatch(id, query, alive) {
     onReady: () => updateSpeedBtn(),
     onMediaPrefs: (p) => { saveMediaPrefs(a.id, p); updateSpeedBtn(); },
     onStarted: () => {
+      meter.start(server?.id||'unknown',server?.category);
+      if(watched.has(current.number))metrics.event('replay',a.title,a.id);
       countPlay(a.id);
       updateSpeedBtn();
       if (server) store.setGoodServer(a.id, server.category, server.id);
@@ -245,6 +250,7 @@ export async function viewWatch(id, query, alive) {
       }
     },
     onEnded: () => {
+      meter.end();
       store.markWatched(a.id, current.number);
       watched.add(current.number);
       autoStatus('ended');
@@ -261,6 +267,7 @@ export async function viewWatch(id, query, alive) {
       }
     },
     onProgress: ({ time, duration, ep }) => {
+      meter.progress(time,duration,ep);
       if (duration) lastDuration = duration;
       store.saveProgress({ animeId: a.id, ep, time, duration, title: a.title, cover: a.cover });
       if (time > 120) autoStatus('started');
@@ -480,6 +487,7 @@ export async function viewWatch(id, query, alive) {
     updateSpeedBtn();
   };
   $('share-moment').onclick = async () => {
+    metrics.event('share',a.title,a.id);
     const t = Math.floor(player.getCurrentTime() || 0);
     const url = `${location.origin}/watch/${a.id}?ep=${current.number}${t > 5 ? `&t=${t}` : ''}`;
     const what = `${isMovie(a) ? a.title : `${a.title} · ${epName(current)}`}${t > 5 ? ` at ${clock(t)}` : ''}`;
@@ -534,6 +542,7 @@ export async function viewWatch(id, query, alive) {
   $('server-list').onclick = (e) => {
     const b = e.target.closest('.srv');
     if (!b) return;
+    meter.switch();
     server = { id: b.dataset.id, category: b.dataset.cat };
     tried.delete(server.id);
     store.setShowCategory(a.id, server.category);
@@ -553,6 +562,7 @@ export async function viewWatch(id, query, alive) {
   async function playSource(startAt, { explicit = false } = {}) {
     const ticket = ++sourceRequest;
     const selected = server;
+    meter.attempt(selected.id,current.number,current.season);
     const ep = current;
     player.busy(explicit ? `Trying ${serverName(server)}…` : 'Loading episode…');
     try {
@@ -620,6 +630,7 @@ export async function viewWatch(id, query, alive) {
   // The video failed after it was handed to the player: move to the next server in the same
   // language once. Returns false when nothing is left, so the player shows the error.
   function tryNextServer(message) {
+    meter.fail();
     if (!server || !alive()) return false;
     const failed = server;
     tried.add(failed.id);
@@ -766,6 +777,7 @@ export async function viewWatch(id, query, alive) {
 
   function renderPeople() {
     const p = party;
+    if(p.people?.length && p.people.length!==p.lastMetricSize){p.lastMetricSize=p.people.length;metrics.event('partySize','Party size','','',p.people.length)}
     $p('.party-people').innerHTML = (p.people || []).map((x) => {
       const me = x.id === p.you;
       return `<span class="party-person${me ? ' me' : ''}" title="${esc(x.name)}${x.host ? ' (host)' : ''}">
@@ -970,6 +982,7 @@ export async function viewWatch(id, query, alive) {
     };
   }
   function startParty(code, hostKey) {
+    metrics.event('party',a.title,a.id);
     party = { code, hostKey: hostKey || '', role: hostKey ? 'host' : 'guest', people: [], ws: null, lastT: 0, skew: 0, closed: false, sync: 'catching-up' };
     $p('.party-log').innerHTML = '';
     $p('.party-invite').hidden = true;

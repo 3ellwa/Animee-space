@@ -252,6 +252,15 @@ export function viewSettings(alive) {
     store.clearProgress();
     e.target.textContent = 'Cleared';
   };
+  const privacy=document.createElement('section');
+  privacy.className='settings-group';
+  privacy.innerHTML='<h2>Site analytics</h2><p class="card-meta">We count visits, title activity, player performance and search terms. Avoid personal details in searches. Anonymous browser IDs rotate every 30 days. No account names are sent. Global Privacy Control and Do Not Track are respected.</p><button type="button" class="btn"></button>';
+  const opt=privacy.querySelector('button');
+  try{
+    opt.textContent=localStorage.getItem('metrics:off')?'Allow analytics':'Turn off analytics';
+    opt.onclick=()=>{if(localStorage.getItem('metrics:off'))localStorage.removeItem('metrics:off');else localStorage.setItem('metrics:off','1');location.reload()};
+    app.append(privacy);
+  }catch{}
   addHub('settings');
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }

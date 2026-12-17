@@ -1,3 +1,4 @@
+import * as metrics from './metrics.js';
 import * as discovery from './views/discovery.js';
 import { castPreview, viewCredits, viewPerson } from './views/people.js';
 import { episodeLabel } from './episodes.js';
@@ -109,6 +110,7 @@ export const plural = (n, word, many = `${word}s`) => `${Number(n).toLocaleStrin
 // Every card remembers its show, so the poster's save button can add it without another lookup.
 export const cardShows = new Map();
 export function card(a) {
+  if(metrics.config.hidden?.includes(String(a.id)))return '';
   if (a?.id) cardShows.set(String(a.id), a);
   const saved = store.getEntry(a.id);
   return `<a class="card" href="${animeHref(a)}" data-card="${esc(a.id)}">
@@ -263,6 +265,19 @@ export async function route() {
   const token = ++navToken;
   const alive = () => token === navToken;
   const { parts, query } = parseHash();
+  const cfg=metrics.config;
+  if(parts[0]!=='admin' && cfg.maintenance && Date.now()<cfg.until){
+    app.innerHTML='<div class="empty"><h2>Back soon</h2><p>Maintenance in progress. Try again after '+esc(new Date(cfg.until).toLocaleString())+'.</p></div>';return;
+  }
+  if(['movie','tv','manga','anime','watch','read'].includes(parts[0])){
+    const mapped=cfg.redirects?.[parts[1]];
+    if(mapped && /^\d+$/.test(mapped)){
+      parts[1]=mapped;
+      history.replaceState(null,'','/'+parts[0]+'/'+mapped+location.search);
+    }
+    if(cfg.hidden?.includes(parts[1]))return viewNotFound();
+  }
+  metrics.page(parts[0],store.currentUser());
   const HUB_PAGES = ['me', 'watchlist', 'new', 'requests', 'stats', 'settings', 'account'];
   setActiveNav(HUB_PAGES.includes(parts[0]) ? 'me' : parts[0] || 'home');
   document.title = BRAND.title;
@@ -323,7 +338,21 @@ export async function viewHome(alive) {
   if (!navigator.onLine) { app.innerHTML = offlineNote(); return; }
   const d = await api('/home');
   if (!alive()) return;
-  const season = d.recent || [];
+  const cfg=metrics.config,active=(!cfg.from||Date.now()>=cfg.from)&&(!cfg.end||Date.now()<cfg.end);
+  let season=(d.recent||[]).filter(x=>!cfg.hidden?.includes(String(x.id)));
+  const curated=async ids=>{
+    const out=[];
+    for(let i=0;i<ids.length;i+=6){
+      const {results=[]}=await api('/batch?ids='+ids.slice(i,i+6).join(',')).catch(()=>({}));
+      out.push(...results.filter(x=>!cfg.hidden?.includes(String(x.id))));
+    }
+    return out;
+  };
+  if(active&&cfg.pins?.length){
+    const pins=await curated(cfg.pins.slice(0,6));
+    if(!alive())return;
+    season=[...pins,...season.filter(x=>!pins.some(p=>p.id===x.id))];
+  }
   const cont = store.getSettings().showContinue ? store.continueList().filter(p => p.title) : [];
   const quick = IS_MANGEE
     ? [['Latest updates', '/top/airing'], ['Most followed', '/top/popular'], ['Top rated', '/top/favorite'], ['Completed', '/top/completed'],
@@ -335,7 +364,7 @@ export async function viewHome(alive) {
       ['Schedule', '/schedule'], ['Help me pick', '/pick'], ['A-Z', '/az'], ['All filters', '/search'], ['Random', '/random']];
   app.innerHTML =
     `<h1 class="sr-only">${BRAND.title}: ${IS_CINEMEE ? 'watch movies and TV' : IS_MANGEE ? 'read manga' : 'watch anime'}</h1>` +
-    spotlight(season.filter((x) => !store.notInterestedIds().has(String(x.id))).slice(0, 8)) +
+    (cfg.noSpotlight?'':spotlight(season.filter((x) => !store.notInterestedIds().has(String(x.id))).slice(0, 8))) +
     `<nav class="quick" aria-label="Shortcuts">${quick.map(([label, href]) => `<a class="chip" href="${href}">${label}</a>`).join('')}</nav>` +
     '<div id="resume-shelf">' + (cont.length ? section(`Continue ${WORDS.watching}`, '<div class="row">' + cont.map(contCard).join('') + '</div>') : '') + '</div>' +
     '<div id="sibling-cont"></div>' +
@@ -396,7 +425,10 @@ export async function viewHome(alive) {
     store.removeProgress(b.dataset.id);
     b.closest('.cont').remove();
   };
-  bindSpotlight(alive);
+  if(!cfg.noSpotlight)bindSpotlight(alive);
+  if(active&&cfg.collection?.length)curated(cfg.collection).then(list=>{
+    if(alive()&&list.length)resume.insertAdjacentHTML('afterend',section(esc(cfg.heading||'Featured'),grid(list)));
+  });
   checkNewEpisodes(cont, alive);
   bindShelf('shelf-top', async () => rankCards(unstarted(season).slice(0, 10)), alive);
   for (const name of ['airing', 'season', 'upcoming', 'completed', 'popular', 'favorite']) {
@@ -414,7 +446,7 @@ export async function viewHome(alive) {
     .map((e) => ({ animeId: e.id, title: e.title }))].filter((e) => e.title && !(store.getRating(e.animeId) && store.getRating(e.animeId) <= 4))
     .filter((e, i, all) => all.findIndex((x) => String(x.animeId) === String(e.animeId)) === i).slice(0, 3);
   // One request for all of them (the server mixes the lists); ids sorted so the answer caches well.
-  if (recentShows.length) api(`/picks?ids=${recentShows.map((r) => r.animeId).sort().join(',')}`).then(({ results }) => {
+  if (!cfg.noPicks && recentShows.length) api(`/picks?ids=${recentShows.map((r) => r.animeId).sort().join(',')}`).then(({ results }) => {
     if (!alive()) return;
     const mine = new Set([...store.startedIds(), ...Object.keys(store.getList())].map(String));
     const mixed = (results || []).filter((rec) => !mine.has(String(rec.id)));
@@ -781,6 +813,10 @@ export async function viewSearch(q, alive) {
   for (const key of ['reset','hideDone','exclude']) params.delete(key);
   const d = await api('/search?' + params.toString());
   if (!alive()) return;
+  if(!q.get('page')||q.get('page')==='1'){
+    if(q.get('q'))metrics.searched(q.get('q'),d.results?.length,d.approximate);
+    for(const k of ['type','genres','score','year','lang','minutes','hideDone'])if(q.has(k))metrics.event('filter',k);
+  }
   const note = d.approximate ? `<p class="card-meta">No exact match for “${esc(q.get('q'))}”. Showing close matches.</p>`
     : d.seasonal ? '<p class="card-meta">Showing the most popular titles from that period.</p>' : '';
   const info = d.pageInfo || { currentPage: 1, hasNextPage: false };
@@ -1219,6 +1255,7 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
   document.title = `${a.title} · ${BRAND.title}`;
   store.rememberMeta(a);
   discovery.rememberTitle(a);
+  metrics.event('title',a.title,a.id);
   // Old or slug-less links settle on the show's one canonical address.
   if (location.pathname !== animeHref(a)) history.replaceState(null, '', animeHref(a) + location.search);
   if (IS_CINEMEE && query.has('credits')) return viewCredits(a, query, alive);
@@ -1536,11 +1573,12 @@ export function showNotice() {
 
 // Before the first page renders: the player builds itself differently on a TV.
 initTv();
-store.initAccount(route).finally(() => setTimeout(() => {
+const configReady=metrics.boot();
+store.initAccount(()=>configReady.then(route)).finally(() => setTimeout(() => {
   inbox.refreshInbox().catch(() => {});
   push.syncFollows();
 }, 1500));
-showNews();
+configReady.then(()=>showNews(metrics.config));
 showNotice();
 // The footer's link to the other site follows the current address (cinemee.localhost in development).
 document.querySelectorAll('.sibling-link').forEach((a) => { a.href = `${SIBLING.origin}/`; });

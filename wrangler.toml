@@ -62,3 +62,11 @@ class_name = "PartyRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PartyRoom"]
+
+[version_metadata]
+binding = "VERSION"
+
+[[ratelimits]]
+name = "METRIC_LIMITER"
+namespace_id = "41005"
+simple = { limit = 40, period = 60 }

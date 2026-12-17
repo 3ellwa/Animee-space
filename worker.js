@@ -1,3 +1,4 @@
+import { maintain } from "./functions/_lib/dashboard.js";
 import { handleParty } from "./functions/_lib/party.js";
 import { onRequest } from "./functions/api/[[path]].js";
 import { ASSETS } from "./worker-assets.js";
@@ -137,6 +138,7 @@ export default {
   // Every 10 minutes (wrangler.toml [triggers]): look for new episodes of followed shows and
   // wake the devices that asked for pop-ups.
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(maintain(env).catch(err => console.error("Dashboard job failed",err)));
     ctx.waitUntil(runPushCheck(siteEnv(env, "animee")).catch((err) => console.error("push check failed", err)));
     if (env.CINEMEE_DB) ctx.waitUntil(runPushCheck(siteEnv(env, "cinemee")).catch((err) => console.error("cinemee push check failed", err)));
     if (env.MANGEE_DB) ctx.waitUntil(runPushCheck(siteEnv(env, "mangee")).catch((err) => console.error("mangee push check failed", err)));

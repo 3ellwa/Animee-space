@@ -1,3 +1,7 @@
+## December 17, 2026 — Admin analytics and publishing
+
+- Added shared reporting for visitors, title performance, reading, search and server health, plus per-site publishing controls. Visitors can opt out in Settings.
+
 ## December 17, 2026 — Cinemee movie layout
 
 - The collection strip scrolls inside the movie column without widening the player or clipping controls.

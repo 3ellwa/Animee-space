@@ -105,7 +105,9 @@ export async function getServers(rawId, rawEpisode, env = {}) {
   const id = validAnimeId(rawId);
   const episode = episodeNumber(rawEpisode);
   const demoted = await demotedServers(env, id, episode);
-  return getProviderList(env).flatMap(provider => provider.categories.map(category => ({
+  const order=env.playConfig?.order||[];
+  const rank=p=>order.includes(p.id)?order.indexOf(p.id):order.length;
+  return getProviderList(env).filter(p=>!env.playConfig?.disabled?.includes(p.id)).sort((a,b)=>rank(a)-rank(b)).flatMap(provider => provider.categories.map(category => ({
     id: provider.id,
     provider: provider.id,
     name: provider.name,
@@ -168,7 +170,7 @@ export async function getFallbackSource(rawId, rawEpisode, rawPreferred, rawCate
   // No preference means the list order (ad-free servers first).
   const preferred = String(rawPreferred || '').trim().toLowerCase();
   // The site is part of the key: an anime and a movie can share the same number.
-  const key = `${env.SITE || 'animee'}:${id}:${episode}:${category}:${preferred}`;
+  const key = `${env.playConfig?.updated || 0}:${env.SITE || 'animee'}:${id}:${episode}:${category}:${preferred}`;
   const hit = fallbackCache.get(key);
   if (hit && hit.expires > Date.now()) {
     if (hit.error) throw fail(hit.status || 502, hit.error);
@@ -237,6 +239,7 @@ export async function getFallbackSource(rawId, rawEpisode, rawPreferred, rawCate
 /** A single, explicitly chosen provider, with the same deadline as automatic playback. */
 export async function getDirectSources(rawId, rawEpisode, rawServer, rawCategory, env = {}, opts = {}) {
   const server = String(rawServer || BUILTIN_ID).trim().toLowerCase();
+  if (env.playConfig?.disabled?.includes(server)) throw fail(404,'Server paused');
   const provider = getProviderList(env).find(item => item.id === server);
   try {
     return await withDeadline(provider?.name || 'That server', playbackLimits.providerMs,
@@ -257,7 +260,7 @@ export async function getSources(rawId, rawEpisode, rawServer, rawCategory, env 
   if (!CATEGORIES.has(category)) throw fail(400, 'Invalid playback category.');
 
   if (env.SITE === 'cinemee') {
-    if (!CINEMEE_IDS.includes(server)) throw fail(404, 'That playback server is not configured.');
+    if (env.playConfig?.disabled?.includes(server) || !CINEMEE_IDS.includes(server)) throw fail(404, 'That playback server is not configured.');
     if (server === 'egybest') return egybest.getSources(id, episode, env);
     return tmdb.getSources(id, episode, server);
   }

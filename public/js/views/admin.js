@@ -1,3 +1,4 @@
+import { mount } from './dashboard.js';
 // Split out of app.js (see app.js for the router and shared helpers).
 import { api } from '../api.js';
 import * as store from '../store.js';
@@ -16,6 +17,7 @@ export function viewAdmin() {
   const getKey = () => { try { return sessionStorage.getItem(KEY) || ''; } catch { return ''; } };
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } };
   const call = async (path, body) => {
+    if(location.pathname!=='/admin')throw new Error('Admin closed');
     const r = await fetch('/api/admin/' + path, {
       method: body ? 'POST' : 'GET',
       headers: { 'X-Admin-Key': getKey(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -26,6 +28,7 @@ export function viewAdmin() {
     return d;
   };
   const askKey = (message = '') => {
+    if(location.pathname!=='/admin')return;
     app.innerHTML = `<div class="auth-box"><h1 class="page-title" style="margin-top:0">admin</h1>
       <form id="admin-login"><label class="field"><span>Admin key</span><input class="input" type="password" name="key" autocomplete="off" required></label>
       <div class="actions"><button class="btn primary">Open</button></div><p class="card-meta">${esc(message)}</p></form></div>`;
@@ -44,10 +47,11 @@ export function viewAdmin() {
       if (err.status === 401 || err.status === 429) forget();
       return askKey(err.message);
     }
+    if(location.pathname!=='/admin')return;
     const open = data.requests.filter((r) => !r.answer).length;
     app.innerHTML = `<h1 class="page-title">admin</h1>
       <p class="card-meta">${open} open request${open === 1 ? '' : 's'} · ${data.requests.length} shown. <button class="link-btn" id="admin-out" type="button">Forget key</button></p>
-      <section class="section"><div class="section-head"><h2>site notice</h2></div>
+      <div id="dash" class="dashboard"></div><div id="ops"><section class="section"><div class="section-head"><h2>site notice</h2></div>
         <form class="card-box" id="notice-form">
           <p class="card-meta">A banner on every page of ${esc(BRAND.title)} until it expires or the visitor closes it. Leave the text empty and save to remove it.${data.notice ? ` <b>Showing now${data.notice.until ? `, until ${new Date(data.notice.until * 1000).toLocaleString()}` : ''}.</b>` : ' Nothing is showing.'}</p>
           <label class="field"><span>Text</span><textarea class="input" name="text" rows="2" maxlength="280" placeholder="e.g. Server 3ellwa is having trouble tonight, use JoJo.">${esc(data.notice?.text || '')}</textarea></label>
@@ -82,6 +86,7 @@ export function viewAdmin() {
           <div class="actions"><button class="btn sm primary" data-act="answer" type="button">${q.answer ? 'Update answer' : 'Send answer'}</button>
             <button class="btn sm" data-act="delete" type="button">Delete</button><span class="card-meta" data-out></span></div>
         </div>`).join('') || '<p class="card-meta">No requests yet.</p>'}</section>`;
+    mount(document.getElementById('dash'),document.getElementById('ops'),call);
     document.getElementById('admin-out').onclick = () => { forget(); askKey(); };
     // Titles for the demoted list, six at a time.
     const titleIds = [...new Set((data.demoted || []).map((d) => d.anime))];

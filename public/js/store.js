@@ -1,3 +1,4 @@
+import {event as metric} from './metrics.js';
 // Library (watchlist + progress + watched episodes) and settings.
 // Always saved in this browser; when signed in, changes also sync to your account.
 //
@@ -101,6 +102,7 @@ export const getEntry = (id) => {
   return e && (e.s & ON_LIST) ? { status: statusOf(e), favourite: isFav(e) } : null;
 };
 export function setEntry(anime, status) {
+  if(status)metric('saved',anime.title,anime.id,status);
   const e = entry(anime.id);
   e.s = (CODE[status] || 0) | (e.s & KEEP);
   e.m = { ...(e.m || {}), ...metaOf(anime) };
@@ -113,6 +115,7 @@ const followListeners = new Set();
 export const onFollowChange = (fn) => { followListeners.add(fn); return () => followListeners.delete(fn); };
 // baseline: episodes already out when you followed, so only later ones count as new.
 export function setFollow(anime, on, baseline = 0) {
+  if(on)metric('followed',anime.title,anime.id);
   const e = entry(anime.id);
   e.s = (e.s & ~FOLLOW) | (on ? FOLLOW : 0);
   e.m = { ...(e.m || {}), ...metaOf(anime) };
@@ -158,6 +161,7 @@ export function setRating(anime, value) {
   const n = Math.max(0, Math.min(10, Math.round(Number(value) || 0)));
   const e = entry(anime.id);
   if (ratingOf(e) === n) return;
+  if(n)metric('rating',anime.title,anime.id,'',n);
   e.s = (e.s & ~RATING_MASK) | (n << RATING_SHIFT);
   if (anime.title) e.m = { ...(e.m || {}), ...metaOf(anime) };
   touch(e);
@@ -165,6 +169,7 @@ export function setRating(anime, value) {
 /** Every rated show: [{ id, rating, title, cover, genres, format }]. */
 export const ratedList = () => Object.values(lib).filter((e) => ratingOf(e)).map((e) => ({ id: e.a, rating: ratingOf(e), ...(e.m || {}) }));
 export function setFavourite(anime, on) {
+  if(on)metric('favorite',anime.title,anime.id);
   const e = entry(anime.id);
   e.s = (e.s & ~FAVOURITE) | (on ? FAVOURITE : 0);
   e.m = { ...(e.m || {}), ...metaOf(anime) };
@@ -583,6 +588,7 @@ export async function initAccount(ready = () => {}) {
 }
 export async function register(username, password) {
   const d = await post('/auth/register', { username, password });
+  metric('registration','New account');
   switchUser(d.user);
   await sync.pull();
   return d.user;

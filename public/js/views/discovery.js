@@ -1,3 +1,4 @@
+import {event as metric} from '../metrics.js';
 import { app, esc, animeHref, grid, go, slugify } from '../app.js';
 import { api } from '../api.js';
 import { SITE, IS_CINEMEE, IS_MANGEE } from '../site.js';
@@ -44,6 +45,7 @@ function toggle(btn, group, item, add, remove) {
   };
 }
 export function follow(p) {
+  metric('profile',p.name,'',p.kind);
   const btn = app.querySelector('#creator-follow');
   toggle(
     btn,

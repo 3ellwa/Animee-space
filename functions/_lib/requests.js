@@ -1,3 +1,4 @@
+import {dashboard,edit} from './dashboard.js';
 // Requests ("Ask us something") and the small admin API used to answer them.
 //
 //   POST /api/requests            { who, kind, anime?, message }  -> { ok }
@@ -158,6 +159,8 @@ export async function handleRequests(ctx, parts) {
     }
     if (area === 'admin') {
       await requireAdmin(request, env);
+      if (action === 'dashboard' && request.method==='GET') return await dashboard(env,url);
+      if (action === 'editorial' && request.method==='POST') return await edit(env,await body(request));
       if (action === 'requests' && request.method === 'GET') return await adminList(env);
       if (action === 'answer' && request.method === 'POST') {
         const b = await body(request);

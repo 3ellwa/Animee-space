@@ -1,3 +1,4 @@
+import * as metrics from '../metrics.js';
 // mangee's reader: /watch/<id>?ep=N (and /read/<id>?ep=N) on mangee.animee.space.
 //
 // Chapters come from MangaDex through our server; their pages through our image proxy.
@@ -74,12 +75,22 @@ export async function viewRead(id, query, alive) {
   // Your place: the chapter and the page (shown as "page N" in Continue reading).
   let saveTimer = 0;
   let pending = null;
+  let lastRead=0,previousPage='',reading=0;
   let requestId = 0;
   function commitSpot() {
     clearTimeout(saveTimer);
     if (!pending) return;
     const spot = pending;
     pending = null;
+    const marker=spot.ep+'-'+spot.time;
+    if(marker!==previousPage){
+      previousPage=marker;
+      metrics.event('pages',a.title,a.id,String(spot.ep));
+      if(lastRead)reading+=Math.min(90,Math.floor((Date.now()-lastRead)/1000));
+      lastRead=Date.now();
+      if(reading>=30){metrics.event('readtime',a.title,a.id,String(spot.ep),reading);reading=0}
+      if(spot.time>=spot.duration-1)metrics.event('completed',a.title,a.id,String(spot.ep));
+    }
     store.saveProgress(spot);
     if (spot.time >= spot.duration - 1) store.markWatched(spot.animeId, spot.ep);
   }
@@ -177,6 +188,7 @@ export async function viewRead(id, query, alive) {
     page = atEnd ? pages.length - 1 : Math.min(startPage, pages.length - 1);
     draw(page);
     store.addHistory({ animeId: a.id, ep: ch.number, title: a.title, cover: a.cover });
+    metrics.event('chapter',a.title,a.id,String(ch.number));metrics.started(a);
     countPlay(a.id);
     saveSpot();
   }

@@ -1,3 +1,4 @@
+import {collect,settings,publicConfig} from '../_lib/dashboard.js';
 // Tenrai catalogue API with direct multi-provider playback. User accounts remain on D1.
 import * as tenrai from '../_lib/providers/tenrai.js';
 import * as tmdb from '../_lib/providers/tmdb.js';
@@ -31,6 +32,7 @@ async function cached(ctx, ttl, fn) {
   const cache = globalThis.caches?.default;
   const url = new URL(ctx.request.url);
   url.searchParams.set('__cachev', '17');
+  if(ctx.env.playConfig?.updated)url.searchParams.set('__cfg',String(ctx.env.playConfig.updated));
   const key = new Request(url.toString(), { method: 'GET' });
   if (cache) {
     const hit = await cache.match(key).catch(() => null);
@@ -67,6 +69,12 @@ export async function onRequest(ctx) {
   const { request, params } = ctx;
   const url = new URL(request.url);
   const parts = Array.isArray(params.path) ? params.path : String(params.path || '').split('/').filter(Boolean);
+  if (parts[0]==='metrics') return collect(ctx).catch(()=>new Response(null,{status:204}));
+  if (parts[0]==='editorial') return publicConfig(ctx.env);
+  if (parts[0]==='episode' && ['sources','servers'].includes(parts[2])) {
+    const config=await settings(ctx.env);
+    ctx={...ctx,env:{...ctx.env,playConfig:config}};
+  }
   if (parts[0] === 'me' && parts[1] === 'continue' && parts.length === 2) {
     try { return await handleContinue(ctx); } catch (err) { console.error(err); return json({ items: [] }, 500); }
   }

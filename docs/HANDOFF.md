@@ -1,5 +1,7 @@
 # Handoff: animee + cinemee + mangee (December 17, 2026)
 
+Admin reporting uses migration 0007 on the shared animee-space database only. The site selector filters analytics. Operations and Editorial always affect the current hostname. Configuration can take 30 seconds to propagate. Maintenance requires an end within 24 hours. Anonymous browser estimates rotate every 30 days. Visits and peaks expire after 91 days, aggregate content after 182 days, search after 30 days (minimum three events to display). No historical backfill. Legacy popularity is separate. No account IDs in reporting. Scheduled checks sample peak activity and log failures at 30% of 15+ attempts. ADMIN_ALERT_WEBHOOK is optional and sends aggregate alerts only when configured. Run node e2e/dashboard.mjs for SQLite and responsive admin fixtures.
+
 Everything needed to pick this project up cold. For what changed when, see `docs/CHANGELOG.md`.
 
 ## Cinemee movie layout
