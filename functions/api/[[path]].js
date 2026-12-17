@@ -5,6 +5,8 @@ import * as tmdb from '../_lib/providers/tmdb.js';
 import { handleAccount } from '../_lib/account.js';
 import { handleReport } from '../_lib/reports.js';
 import { handleCalendar } from '../_lib/calendar.js';
+import {trending} from '../_lib/dashboard.js';
+import {community} from '../_lib/community.js';
 import { handleRequests } from '../_lib/requests.js';
 import { handleNotice } from '../_lib/notice.js';
 import { handleClientError, recordError, routeOf } from '../_lib/errors.js';
@@ -32,6 +34,7 @@ async function cached(ctx, ttl, fn) {
   const cache = globalThis.caches?.default;
   const url = new URL(ctx.request.url);
   url.searchParams.set('__cachev', '17');
+  if(ctx.env.playConfig?.healthAt)url.searchParams.set('__health',String(ctx.env.playConfig.healthAt));
   if(ctx.env.playConfig?.updated)url.searchParams.set('__cfg',String(ctx.env.playConfig.updated));
   const key = new Request(url.toString(), { method: 'GET' });
   if (cache) {
@@ -69,6 +72,8 @@ export async function onRequest(ctx) {
   const { request, params } = ctx;
   const url = new URL(request.url);
   const parts = Array.isArray(params.path) ? params.path : String(params.path || '').split('/').filter(Boolean);
+  if(parts[0]==='trending')return trending(ctx.env);
+  if(parts[0]==='community')return community(ctx);
   if (parts[0]==='metrics') return collect(ctx).catch(()=>new Response(null,{status:204}));
   if (parts[0]==='editorial') return publicConfig(ctx.env);
   if (parts[0]==='episode' && ['sources','servers'].includes(parts[2])) {

@@ -43,8 +43,9 @@ export function viewSettings(alive) {
       <section class="settings-group video-only"><h2>Player</h2>
         <div class="setting anime-only"><span>Audio I prefer</span><div class="chips">${radio('category', 'sub', 'Sub', s.category)}${radio('category', 'dub', 'Dub', s.category)}</div></div>
         ${toggle('autoplay', 'Play the next episode automatically', s.autoplay)}
+        <label class="field video-only">Next episode countdown<select name="countdown" class="input">${[3,5,10,15].map(n=>'<option value="'+n+'" '+(Number(s.countdown||5)===n?'selected':'')+'>'+n+' seconds</option>').join('')}</select></label>
         ${toggle('skipFiller', 'Skip filler and recap episodes when playing the next one', !!s.skipFiller)}
-        <span class="anime-only">${toggle('autoskip', 'Skip intros and outros automatically (on the Kaze server)', !!s.autoskip)}</span>
+        <span class="anime-only">${toggle('autoskip', 'Skip intros and outros automatically where timestamps are available', !!s.autoskip)}</span>
         ${toggle('wide', 'Use the wide player', !!s.wide)}
       </section>
       <section class="settings-group" id="alerts"><h2>Notifications</h2>

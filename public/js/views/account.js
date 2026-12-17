@@ -26,6 +26,7 @@ export function viewAccountPage(query) {
       <div class="auth-box">
         <h1 class="page-title" style="margin-top:0">Hey, ${esc(user.name)} 👋</h1>
         <p class="card-meta">Your watchlist, watch history and player settings sync to this account. The same account signs you in on animee, cinemee and mangee; each site keeps its own list.</p>
+        <div class="chips video-only"><a class="chip" href="/stats?community=1">Community profile</a><a class="chip" href="/stats?year=now">Year in review</a></div>
         <div class="stats">
           <div><b>${list.length}</b><span>in watchlist</span></div>
           <div><b>${history}</b><span>in progress</span></div>
@@ -39,7 +40,7 @@ export function viewAccountPage(query) {
         <p id="logout-error" role="alert" hidden></p>
         <details class="danger-zone">
           <summary class="card-meta">Delete my account</summary>
-          <p class="card-meta">This deletes your account on all our sites (animee, cinemee and mangee) and the lists, progress and settings saved with it on our server. It can't be undone. What's saved in this browser stays until you clear it.</p>
+          <p class="card-meta">This deletes your account on all our sites (animee, cinemee and mangee) and the lists, public profiles, posts, progress and settings saved with it on our server. It can't be undone. What's saved in this browser stays until you clear it.</p>
           <form id="delete-account" class="actions">
             <input class="input" type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
             <button class="btn danger" type="submit">Delete my account</button>

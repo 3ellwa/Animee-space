@@ -110,20 +110,33 @@ try {
       if (size.width === 1920) {
         await p.goto('https://cinemee.invalid/watch/551?tv=1');
         await p.waitForSelector('html.tv .season-row');
+        if(await p.evaluate(()=>!!document.fullscreenElement))await p.keyboard.press('Escape');
+        await p.waitForFunction(()=>!document.fullscreenElement);
         for (const key of ['ArrowRight','ArrowLeft']) await p.keyboard.press(key);
       }
+      // Let the TV focus and responsive layout settle after switching viewport.
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const inside = await p.evaluate(() => {
         const box = document.querySelector('.watch-grid.is-movie').getBoundingClientRect();
         const player = document.querySelector('.player').getBoundingClientRect();
         return player.width > 0 && player.right <= box.right + 1 && player.left >= box.left - 1 &&
           player.right <= innerWidth + 1 && Math.abs(player.height - player.width * 9/16) < 1;
       });
-      if(size.width===1920) await p.keyboard.press('Escape');
+      if(size.width===1920){
+        await p.locator('.player').focus();
+        await p.keyboard.press('Enter');
+        await p.waitForFunction(()=>!!document.fullscreenElement);
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(()=>!document.fullscreenElement);
+      }
       assert.ok(inside, 'Movie player fits at ' + size.width);
     }
     await p.waitForLoadState();
     await p.setViewportSize({width,height:800});
     await p.goto('https://cinemee.invalid/watch/772');
+    await p.waitForSelector('#ep-range');
+    if(await p.evaluate(()=>!!document.fullscreenElement))await p.keyboard.press('Escape');
+    await p.waitForFunction(()=>!document.fullscreenElement);
     await p.selectOption('#ep-range', '1');
     await p.fill('#ep-find', '1');
     await p.press('#ep-find', 'Enter');

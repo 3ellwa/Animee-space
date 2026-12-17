@@ -106,14 +106,15 @@ export async function getServers(rawId, rawEpisode, env = {}) {
   const episode = episodeNumber(rawEpisode);
   const demoted = await demotedServers(env, id, episode);
   const order=env.playConfig?.order||[];
-  const rank=p=>order.includes(p.id)?order.indexOf(p.id):order.length;
+  const health=env.playConfig?.health||{};
+  const rank=p=>order.includes(p.id)?order.indexOf(p.id):order.length+(['aniembed','animeparadise','vidnext','vidcore','egybest'].includes(p.id)?0:2)+(health[p.id]??0.1);
   return getProviderList(env).filter(p=>!env.playConfig?.disabled?.includes(p.id)).sort((a,b)=>rank(a)-rank(b)).flatMap(provider => provider.categories.map(category => ({
     id: provider.id,
     provider: provider.id,
     name: provider.name,
     category,
     available: true,
-    ...(demoted.has(`${provider.id}:${category}`) ? { struggling: true } : {}),
+    ...(health[provider.id]>=0.35||demoted.has(`${provider.id}:${category}`) ? { struggling: true } : {}),
   })));
 }
 

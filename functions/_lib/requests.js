@@ -1,3 +1,4 @@
+import {moderate} from './community.js';
 import {dashboard,edit} from './dashboard.js';
 // Requests ("Ask us something") and the small admin API used to answer them.
 //
@@ -159,6 +160,7 @@ export async function handleRequests(ctx, parts) {
     }
     if (area === 'admin') {
       await requireAdmin(request, env);
+      if(action==='community'&&['GET','POST'].includes(request.method))return await moderate(env,request.method==='GET'?null:await body(request));
       if (action === 'dashboard' && request.method==='GET') return await dashboard(env,url);
       if (action === 'editorial' && request.method==='POST') return await edit(env,await body(request));
       if (action === 'requests' && request.method === 'GET') return await adminList(env);

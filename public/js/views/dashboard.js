@@ -212,6 +212,50 @@ export function mount(host, operations, call) {
   const body = $('#dash-body'),
     status = $('#dash-status');
   $('#dash-ops').append(operations);
+  if (SITE !== 'mangee') {
+    const queue = document.createElement('section');
+    queue.className = 'dash-box';
+    operations.prepend(queue);
+    async function refresh() {
+      try {
+        const { results = [] } = await call('community');
+        queue.innerHTML =
+          '<h3>Reported community posts · ' +
+          esc(SITE) +
+          '</h3>' +
+          (results
+            .map(
+              (r) =>
+                '<article class="club-post"><b>' +
+                esc(r.kind) +
+                ' · #' +
+                esc(r.title_id) +
+                '</b><p>' +
+                esc(r.body) +
+                '</p><button class="btn sm" data-restore="' +
+                esc(r.id) +
+                '">Restore</button> <button class="btn sm" data-delete="' +
+                esc(r.id) +
+                '">Delete</button></article>',
+            )
+            .join('') || '<p>No posts awaiting review.</p>');
+      } catch {
+        queue.textContent = 'Could not load moderation queue.';
+      }
+    }
+    queue.onclick = async (e) => {
+      const id = e.target.dataset.restore || e.target.dataset.delete;
+      if (!id) return;
+      if (e.target.dataset.delete && !confirm('Delete this reported post?')) return;
+      try {
+        await call('community', { action: e.target.dataset.restore ? 'restore' : 'delete', id });
+        await refresh();
+      } catch {
+        queue.textContent = 'Could not moderate this post.';
+      }
+    };
+    refresh();
+  }
   const stop = () => {
     version++;
     clearInterval(interval);
@@ -399,6 +443,15 @@ export function mount(host, operations, call) {
         ),
       Audience: () =>
         panel(
+          'Sessions around the world',
+          '<div id="world-map"></div>',
+          'Select a country to see session counts. Small territories are included in the table.',
+        ) +
+        table(
+          ['Country', 'Sessions'],
+          d.groups.country.map((x) => [country(x.label), x.n]),
+        ) +
+        panel(
           'Active browsers · ending ' + d.end,
           tiles([
             ['1 day', num(d.active.daily)],
@@ -421,6 +474,17 @@ export function mount(host, operations, call) {
         panel('Page views', bars(totals(of('page')))) +
         panel('Page views by weekday and hour · Cairo', heatmap(d.heat)),
       Retention: () =>
+        panel(
+          'Homepage to play',
+          table(
+            ['Shelf', 'Clicks', 'Plays', 'Conversion'],
+            totals(of('shelfClick')).map((r) => {
+              const n = sum(of('shelfPlay').filter((x) => x.label === r.label));
+              return [r.label, r.n, n, pct(n, r.n)];
+            }),
+          ),
+          'Same title started within 30 minutes in the same tab. Date boundaries can separate clicks and starts.',
+        ) +
         tiles([
           ['Page views', num(c.views)],
           ['Single-page bounces', pct(c.bounces, c.sessions)],
@@ -471,6 +535,20 @@ export function mount(host, operations, call) {
         ),
       Servers: () =>
         panel(
+          'Automatic server priority',
+          table(
+            ['Site', 'Server', 'Failure rate', 'Action', 'Checked'],
+            (d.reliability || []).map((r) => [
+              r.site,
+              r.provider,
+              pct(r.score, 1),
+              r.score >= 0.35 ? 'Deprioritized' : 'Ranked',
+              fmt(r.checked),
+            ]),
+          ),
+          'At least 10 attempts in six ten-minute buckets. Penalties expire as failures leave the window.',
+        ) +
+        panel(
           'Playback signals',
           serverTable(providers),
           'Attempts are player requests. A fallback can start on a different provider. Unknown means no signal. Failures can occur after a start.',
@@ -499,6 +577,14 @@ export function mount(host, operations, call) {
       Insights: () => notices + log,
       Editorial: () => editor(d),
       Infrastructure: () =>
+        panel(
+          'Analytics ingestion · D1',
+          table(
+            ['Site', 'Batches', 'Rows read', 'Rows written'],
+            (d.usage || []).map((r) => [r.site, num(r.requests), num(r.reads), num(r.writes)]),
+          ) + '<div id="usage-cost"></div>',
+          'Measured analytics batches only. Excludes the meter, other routes and included allowances. Enter your marginal rates to estimate cost.',
+        ) +
         panel(
           'Database sizes',
           table(
@@ -617,6 +703,8 @@ export function mount(host, operations, call) {
     body.innerHTML =
       tabs[selected]() +
       '<p class="dash-foot">Browser estimates. IDs rotate every 30 days. Site totals may count the same person twice. Only reported playback contributes watch time. Up to 8,000 grouped metrics.</p>';
+    if ($('#world-map')) renderWorld($('#world-map'), d.groups.country);
+    if ($('#usage-cost')) costMeter($('#usage-cost'), d.usage || []);
     body.querySelectorAll('[data-title]').forEach(
       (b) =>
         (b.onclick = () => {
@@ -753,4 +841,75 @@ function heatmap(rows) {
     Array.from({ length: 24 }, (_, i) => '<small>' + i + '</small>').join('') +
     '</div></div>'
   );
+}
+
+async function renderWorld(host, rows) {
+  try {
+    const { default: map } = await import('../world.js');
+    if (!host.isConnected) return;
+    const counts = new Map(rows.map((r) => [r.label, r.n])),
+      max = Math.max(1, ...counts.values());
+    host.innerHTML =
+      '<svg viewBox="0 0 1440 720" aria-label="World sessions">' +
+      Object.entries(map)
+        .map(
+          ([code, path]) =>
+            '<path d="' +
+            path +
+            '" data-code="' +
+            code +
+            '" fill-rule="evenodd" ' +
+            (counts.has(code) ? 'tabindex="0"' : '') +
+            ' style="fill:' +
+            (counts.has(code) ? 'var(--accent)' : '#454751') +
+            ';fill-opacity:' +
+            (0.25 + 0.75 * Math.sqrt((counts.get(code) || 0) / max)) +
+            '"><title>' +
+            esc(country(code)) +
+            ' · ' +
+            num(counts.get(code)) +
+            '</title></path>',
+        )
+        .join('') +
+      '</svg><p aria-live="polite">Select a country</p>';
+    host.onpointerover =
+      host.onfocusin =
+      host.onclick =
+        (e) => {
+          const code = e.target.dataset.code;
+          if (code)
+            host.querySelector('p').textContent = country(code) + ' · ' + num(counts.get(code)) + ' sessions';
+        };
+  } catch {
+    host.textContent = 'Map unavailable. See country totals below.';
+  }
+}
+function costMeter(host, rows) {
+  const keys = ['requests', 'reads', 'writes'];
+  host.innerHTML =
+    '<div class="dash-line">' +
+    keys
+      .map(
+        (k) =>
+          '<label>USD / million ' +
+          k +
+          ' <input type="number" min="0" step="any" placeholder="Rate" style="width:100px"></label>',
+      )
+      .join('') +
+    '</div><p role="status"></p>';
+  const inputs = [...host.querySelectorAll('input')];
+  try {
+    inputs.forEach((el, i) => (el.value = localStorage.getItem('admin:rate:' + keys[i]) || ''));
+  } catch {}
+  host.oninput = () => {
+    const complete = inputs.every((el) => el.value !== '' && el.validity.valid);
+    const cost = inputs.reduce((n, el, i) => n + (Number(el.value) * sum(rows, keys[i])) / 1e6, 0);
+    host.querySelector('p').textContent = complete
+      ? 'Estimated marginal cost · $' + cost.toFixed(5)
+      : 'Enter all three rates, including zero where applicable.';
+    try {
+      inputs.forEach((el, i) => localStorage.setItem('admin:rate:' + keys[i], el.value));
+    } catch {}
+  };
+  host.oninput();
 }

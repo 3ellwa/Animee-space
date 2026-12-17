@@ -20,7 +20,7 @@ const clean = (x, n = 80) =>
     .trim()
     .slice(0, n);
 const kinds = new Set(
-  'page title attempt started ended seconds chapter pages minutes readtime reading completed failed switched startup unknown search empty typo converted filter saved rated rating followed favorite party partySize share spotlight recommendation resume related profile creator genre cross registration replay viewer tenmin depth language tv progression'.split(
+  'page title attempt started ended seconds chapter pages minutes readtime reading completed failed switched startup unknown search empty typo converted filter saved rated rating followed favorite party partySize share spotlight recommendation resume related profile creator genre cross registration replay viewer tenmin depth language tv progression shelfClick shelfPlay'.split(
     ' ',
   ),
 );
@@ -145,12 +145,40 @@ export async function collect({ env, request }) {
       ),
     );
     add(e.k, byTitle.has(e.k) ? id : label, label, seg, v);
+    if (site !== 'mangee') {
+      if (e.k === 'viewer' && country === 'EG') add('egypt', id, label);
+      if (['attempt', 'failed'].includes(e.k)) {
+        const provider = seg.split('|')[0];
+        if (getProviderList(env).some((p) => p.id === provider))
+          add(
+            e.k === 'attempt' ? 'health-try' : 'health-fail',
+            provider,
+            provider,
+            String(Math.floor(ts / 600)),
+          );
+      }
+    }
     if (e.k === 'page') add('hour', hour, hour);
     if (['started', 'failed', 'attempt', 'startup', 'switched', 'unknown'].includes(e.k))
       add('provider-' + e.k, seg.split('|')[0], seg.split('|')[0], device + ' · ' + browser, v);
     if (['started', 'chapter'].includes(e.k)) add('hourly', String(Math.floor(ts / 3600)), label, id);
   }
-  await db.batch(statements);
+  const result = await db.batch(statements);
+  if (site !== 'mangee') {
+    const meter = () =>
+      db
+        .prepare(
+          'INSERT INTO usage_daily VALUES(?,?,1,?,?) ON CONFLICT(site,day) DO UPDATE SET requests=requests+1,reads=reads+excluded.reads,writes=writes+excluded.writes',
+        )
+        .bind(
+          site,
+          day,
+          result.reduce((n, r) => n + (r.meta?.rows_read || 0), 0),
+          result.reduce((n, r) => n + (r.meta?.rows_written || 0), 0),
+        )
+        .run();
+    await meter();
+  }
   return reply({ ok: true });
 }
 
@@ -169,6 +197,17 @@ export async function settings(env) {
     .first()
     .catch(() => null);
   const value = JSON.parse(row?.settings || '{}');
+  if (site !== 'mangee') {
+    const h = await db
+      .prepare('SELECT provider,score,checked FROM provider_health WHERE site=? AND checked>=?')
+      .bind(site, now() - 1200)
+      .all()
+      .catch(() => null);
+    if (h?.results?.length) {
+      value.health = Object.fromEntries(h.results.map((r) => [r.provider, r.score]));
+      value.healthAt = Math.max(...h.results.map((r) => r.checked));
+    }
+  }
   memo.set(site, { until: Date.now() + 30000, value });
   return effective(value);
 }
@@ -275,7 +314,7 @@ export async function dashboard(env, url) {
     q(
       `SELECT site,kind,item,max(label) label,segment,sum(n) n,sum(total) total FROM rollups` +
         where +
-        ` AND (kind!='hourly' OR CAST(item AS INTEGER)>=?) GROUP BY site,kind,item,segment HAVING kind NOT IN ('search','empty','converted','typo') OR sum(n)>=3 ORDER BY n DESC LIMIT 8000`,
+        ` AND kind NOT IN ('health-try','health-fail') AND (kind!='hourly' OR CAST(item AS INTEGER)>=?) GROUP BY site,kind,item,segment HAVING kind NOT IN ('search','empty','converted','typo') OR sum(n)>=3 ORDER BY n DESC LIMIT 8000`,
       start,
       end,
       Math.floor(now() / 3600) - 1,
@@ -369,7 +408,20 @@ export async function dashboard(env, url) {
       bytes: old?.meta?.size_after ?? (d === db ? batch[0].meta?.size_after : null),
     });
   }
+  const usage = await q(
+    'SELECT site,sum(requests) requests,sum(reads) reads,sum(writes) writes FROM usage_daily' +
+      where +
+      ' GROUP BY site',
+    start,
+    end,
+  ).all();
+  const reliability = await q(
+    'SELECT site,provider,score,checked FROM provider_health WHERE ' + site + ' AND checked>=?',
+    now() - 1200,
+  ).all();
   return reply({
+    usage: usage.results,
+    reliability: reliability.results,
     heat,
     history,
     active: active[0],
@@ -418,6 +470,10 @@ export async function maintain(env) {
           "DELETE FROM rollups WHERE day<? OR (kind IN ('search','empty','converted','typo') AND day<?)",
         )
         .bind(iso(Date.now() - 182 * 86400000), iso(Date.now() - 30 * 86400000)),
+      db.prepare('DELETE FROM usage_daily WHERE day<?').bind(cutoff),
+      db
+        .prepare("DELETE FROM rollups WHERE day<? AND kind IN ('health-try','health-fail')")
+        .bind(iso(Date.now() - 2 * 86400000)),
       db.prepare('DELETE FROM peaks WHERE day<?').bind(cutoff),
       db.prepare('DELETE FROM ops_log WHERE at<?').bind(t - 90 * 86400),
     );
@@ -431,6 +487,8 @@ export async function maintain(env) {
         .bind(t, env.VERSION.id, env.VERSION.id),
     );
   await db.batch(statements);
+  await refreshHealth(db, t);
+  if (clock.format(new Date()).endsWith('00')) await digest(env, db, t);
   const { results } = await db
     .prepare(
       "SELECT site,item,sum(CASE WHEN kind='provider-failed' THEN n ELSE 0 END) bad,sum(CASE WHEN kind='provider-attempt' THEN n ELSE 0 END) tries FROM rollups WHERE day=? AND kind IN ('provider-attempt','provider-failed') GROUP BY site,item HAVING tries>=15 AND bad>=tries*0.3",
@@ -454,5 +512,94 @@ export async function maintain(env) {
           allowed_mentions: { parse: [] },
         }),
       });
+  }
+}
+
+const trendingCache = new Map();
+export async function trending(env) {
+  const site = env.SITE;
+  if (!['animee', 'cinemee'].includes(site)) return reply({});
+  const hit = trendingCache.get(site);
+  if (hit?.expires > Date.now()) return reply(hit.data);
+  const db = database(env);
+  const periods = [
+    ['today', 1],
+    ['week', 7],
+    ['month', 30],
+    ['egypt', 7],
+  ];
+  const results = await db.batch(
+    periods.map(([k, n]) =>
+      db
+        .prepare(
+          'SELECT item FROM rollups WHERE site=? AND day>=? AND kind=? GROUP BY item HAVING sum(n)>=? ORDER BY sum(n) DESC,item LIMIT 12',
+        )
+        .bind(
+          site,
+          iso(Date.parse(date()) - (n - 1) * 86400000),
+          k === 'egypt' ? 'egypt' : 'viewer',
+          k === 'egypt' ? 5 : 3,
+        ),
+    ),
+  );
+  const data = Object.fromEntries(periods.map(([k], i) => [k, results[i].results.map((x) => x.item)]));
+  trendingCache.set(site, { expires: Date.now() + 300000, data });
+  return reply(data);
+}
+async function refreshHealth(db, t) {
+  const { results } = await db
+    .prepare(
+      "SELECT site,item,sum(kind='health-try' AND n>0) buckets,sum(CASE WHEN kind='health-try' THEN n ELSE 0 END) attempts,sum(CASE WHEN kind='health-fail' THEN n ELSE 0 END) failures FROM rollups WHERE day>=? AND kind IN ('health-try','health-fail') AND CAST(segment AS INTEGER)>=? GROUP BY site,item HAVING attempts>=10 ORDER BY attempts DESC LIMIT 48",
+    )
+    .bind(iso(Date.now() - 86400000), Math.floor(t / 600) - 5)
+    .all();
+  const rows = results.filter(
+    (r) =>
+      ['animee', 'cinemee'].includes(r.site) &&
+      getProviderList({ SITE: r.site }).some((x) => x.id === r.item),
+  );
+  await db.batch([
+    db.prepare('DELETE FROM provider_health WHERE checked<?').bind(t - 1200),
+    ...rows.map((r) =>
+      db
+        .prepare('INSERT OR REPLACE INTO provider_health VALUES(?,?,?,?)')
+        .bind(r.site, r.item, Math.min(1, r.failures / r.attempts), t),
+    ),
+  ]);
+}
+async function digest(env, db, t) {
+  const day = iso(Date.parse(date()) - 86400000);
+  for (const site of ['animee', 'cinemee']) {
+    if (
+      await db
+        .prepare("SELECT 1 FROM ops_log WHERE site=? AND action='Summary' AND at>=? AND details LIKE ?")
+        .bind(site, t - 90000, day + '%')
+        .first()
+    )
+      continue;
+    const stats = await db
+      .prepare(
+        'SELECT count(distinct browser_key) visitors,sum(started) starts,sum(views) views FROM visits WHERE site=? AND day=?',
+      )
+      .bind(site, day)
+      .first();
+    const message =
+      day +
+      ' · ' +
+      stats.visitors +
+      ' visitors · ' +
+      (stats.views || 0) +
+      ' page views · ' +
+      (stats.starts || 0) +
+      ' sessions with starts';
+    if (env.ADMIN_ALERT_WEBHOOK?.startsWith('https://')) {
+      const r = await fetch(env.ADMIN_ALERT_WEBHOOK, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: site + ' · ' + message, allowed_mentions: { parse: [] } }),
+      });
+      if (!r.ok) continue;
+    }
+    await db.prepare('INSERT INTO ops_log VALUES(?,?,?,?)').bind(site, t, 'Summary', message).run();
   }
 }

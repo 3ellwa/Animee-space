@@ -1,3 +1,8 @@
+## December 17, 2026 — Animee and Cinemee community and discovery
+
+- Added opt-in public profiles, mutual watchlists, reviews and episode discussions, a local year in review, trending periods and new discovery shelves.
+- Added native player recovery and previews, server health ranking, shelf attribution, a country map, daily summaries, moderation and ingestion estimates.
+
 ## December 17, 2026 — Admin analytics and publishing
 
 - Added shared reporting for visitors, title performance, reading, search and server health, plus per-site publishing controls. Visitors can opt out in Settings.

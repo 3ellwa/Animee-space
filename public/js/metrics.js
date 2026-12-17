@@ -78,11 +78,25 @@ export async function boot() {
       if (a.hostname.endsWith('animee.space')) event('cross', a.hostname);
       return;
     }
+    if (location.pathname === '/' && !e.target.closest('button,[data-save],.x')) {
+      const slot =
+        a.closest('.shelf')?.id || (a.closest('.slide') ? 'spotlight' : a.matches('.cont') ? 'continue' : '');
+      const id =
+        a.dataset.card ||
+        a.closest('.slide')?.dataset.id ||
+        a.pathname.match(/^\/(?:watch|anime|movie|tv)\/(\d+)/)?.[1];
+      if (slot && id) {
+        event('shelfClick', slot);
+        try {
+          sessionStorage.setItem('metrics:shelf', JSON.stringify({ slot, id, at: Date.now() }));
+        } catch {}
+      }
+    }
     if (a.closest('.slide')) event('spotlight', 'Spotlight');
     if (a.closest('#picked,#extras-recs,#watch-recs')) event('recommendation', 'Recommendations');
     if (a.matches('.cont')) event('resume', 'Continue');
     if (a.closest('#related')) event('related', 'Related');
-  });
+  },true);
 }
 let lastPage,
   lastPageAt = 0;
@@ -166,6 +180,15 @@ export function searched(text, count, approximate) {
   if (approximate) event('typo', query);
 }
 export function started(a) {
+  if (enabled)
+    try {
+      const k = 'metrics:shelf',
+        s = JSON.parse(sessionStorage.getItem(k) || 'null');
+      if (s && String(s.id) === String(a.id) && Date.now() - s.at < 1800000) {
+        event('shelfPlay', s.slot);
+        sessionStorage.removeItem(k);
+      }
+    } catch {}
   if (query && Date.now() - queryAt < 600000) {
     event('converted', query);
     query = '';

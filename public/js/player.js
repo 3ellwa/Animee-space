@@ -69,6 +69,7 @@ export class Player {
       '<button class="pl-exit" type="button" aria-label="Exit full screen">✕ Exit full screen</button>' +
       '</div><div class="player-tools"><button class="btn sm fullscreen" type="button" hidden>Fullscreen ⛶</button></div>';
     this.video = root.querySelector('video');
+    this.assist=videoTools(this);
     this.iframe = root.querySelector('iframe');
     this.fullscreenBtn = root.querySelector('.fullscreen');
     this.nextBtn = root.querySelector('.next');
@@ -247,6 +248,7 @@ export class Player {
   }
 
   reset() {
+    this.assist?.reset();
     this.save(true);
     if (this.hls) { this.hls.destroy(); this.hls = null; }
     this.video.pause();
@@ -305,13 +307,15 @@ export class Player {
     const source = (data.sources || [])[0];
     if (!source) return this.fail('No video source for this episode.');
     const video = this.video;
+    this.assist.start(data);
     for (const track of data.tracks || []) {
       const element = document.createElement('track');
       element.kind = 'subtitles';
       element.label = track.label || track.lang;
       element.srclang = track.lang || 'und';
       element.src = track.url;
-      if (track.default) element.default = true;
+      const preferred=this.opts.mediaPrefs?.()?.cc;
+      if(preferred===undefined?track.default:preferred!==''&&preferred===(element.srclang+'|'+element.label))element.default=true;
       video.appendChild(element);
     }
     const start = () => {
@@ -345,6 +349,15 @@ export class Player {
     if (source.type === 'hls' && Hls && Hls.isSupported()) {
       const hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 30 });
       this.hls = hls;
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,()=>{
+        const lang=this.opts.mediaPrefs?.()?.audio;
+        const i=hls.audioTracks.findIndex(t=>(t.lang||t.name)===lang);
+        if(lang&&i>=0&&hls.audioTrack!==i)hls.audioTrack=i;
+      });
+      hls.on(Hls.Events.AUDIO_TRACK_SWITCHED,(_,d)=>{
+        const t=hls.audioTracks[d.id];
+        if(t&&video.currentTime>0)this.opts.onMediaPrefs?.({audio:t.lang||t.name});
+      });
       hls.loadSource(source.url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, start);
@@ -671,6 +684,7 @@ export class Player {
   }
 
   tick() {
+    this.assist.tick();
     this.save(false);
   }
 
@@ -692,4 +706,78 @@ export class Player {
     window.removeEventListener('message', this.onMessage);
     this.data = null;
   }
+}
+
+// Only the native player exposes frames, media events and selectable tracks.
+function videoTools(player){
+ const v=player.video,box=v.parentElement;
+ let data,stall,ready=false,seen=new Set(),frames=new Map(),bucket=-1;
+ const skip=document.createElement('button'),tip=document.createElement('div');
+ skip.type='button';skip.className='btn scene-skip';tip.className='seek-tip';
+ skip.hidden=tip.hidden=true;box.append(skip,tip);
+ const cancel=()=>{clearTimeout(stall);stall=null};
+ for(const ev of ['playing','pause','ended','emptied'])v.addEventListener(ev,cancel);
+ function wait(){
+ if(stall||!data||v.paused||v.ended||document.hidden)return;
+ const time=v.currentTime;
+ stall=setTimeout(()=>{
+ stall=null;
+ if(!data||v.paused||v.ended||document.hidden||v.currentTime!==time||v.readyState>=3)return;
+ player.hls?.startLoad?.(time);
+ stall=setTimeout(()=>{
+ stall=null;
+ if(data&&!document.hidden&&!v.paused&&!v.ended&&v.currentTime===time&&v.readyState<3)player.fail('Playback stalled. Trying another server.');
+ },10000)
+ },12000)
+ }
+ v.addEventListener('waiting',wait);v.addEventListener('stalled',wait);
+ v.addEventListener('playing',()=>{if(data)ready=true});
+ v.textTracks?.addEventListener?.('change',()=>{
+ if(!ready||!data)return;
+ const tracks=Array.from(v.textTracks).filter(t=>['captions','subtitles'].includes(t.kind));
+ const t=tracks.find(t=>t.mode==='showing');
+ if(tracks.length)player.opts.onMediaPrefs?.({cc:t?t.language+'|'+t.label:''});
+ });
+ v.audioTracks?.addEventListener?.('change',()=>{
+ if(!ready||!data)return;
+ const t=Array.from(v.audioTracks).find(t=>t.enabled);
+ if(t)player.opts.onMediaPrefs?.({audio:t.language||t.label});
+ });
+ v.addEventListener('loadedmetadata',()=>{
+ const lang=player.opts.mediaPrefs?.()?.audio;
+ if(lang&&v.audioTracks)for(const t of Array.from(v.audioTracks))if((t.language||t.label)===lang)t.enabled=true;
+ });
+ const hide=()=>tip.hidden=true;
+ v.addEventListener('pointerleave',hide);
+ v.addEventListener('pointermove',e=>{
+ const rect=v.getBoundingClientRect(),x=e.clientX-rect.left;
+ if(!data||!frames.size||rect.bottom-e.clientY>55||!isFinite(v.duration))return hide();
+ const time=Math.max(0,Math.min(1,(x-12)/(rect.width-24)))*v.duration;
+ const frame=frames.get(Math.floor(time/15));if(!frame)return hide();
+ tip.replaceChildren(frame,document.createTextNode(Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')));
+ tip.style.left=Math.max(84,Math.min(rect.width-84,x))+'px';tip.hidden=false;
+ });
+ return {
+ start(d){data=d},
+ reset(){cancel();ready=false;data=null;bucket=-1;frames.clear();seen.clear();tip.replaceChildren();skip.hidden=tip.hidden=true},
+ tick(){
+ if(!data)return;
+ const t=v.currentTime;
+ skip.hidden=true;
+ for(const key of ['intro','outro']){
+ const range=data[key]||data.sources?.[0]?.[key];
+ if(!range||!Number.isFinite(range.start)||!Number.isFinite(range.end)||range.end>v.duration||t<range.start||t>=range.end)continue;
+ const jump=()=>{seen.add(key);v.currentTime=range.end;skip.hidden=true};
+ if(player.opts.autoskip?.()&&!seen.has(key)){jump();return}
+ skip.textContent='Skip '+key;skip.onclick=jump;skip.hidden=false;
+ }
+ const n=Math.floor(t/15);
+ if(v.readyState<2||n===bucket||!v.videoWidth||v.mediaKeys)return;
+ bucket=n;
+ try{
+ const c=document.createElement('canvas');c.width=144;c.height=81;
+ c.getContext('2d').drawImage(v,0,0,144,81);frames.set(n,c);
+ if(frames.size>120)frames.delete(frames.keys().next().value)
+ }catch{/* Unavailable on some devices. */}
+ }};
 }

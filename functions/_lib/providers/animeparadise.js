@@ -42,6 +42,11 @@ export async function getSources(rawId, rawEpisode, category = 'sub') {
   const result = {
     sources: [{ type: 'hls', url: `/api/stream-proxy?provider=animeparadise&url=${encodeURIComponent(streamUrl)}` }],
     tracks: normalizeTracks(detail?.data?.episode?.subData),
+    ...Object.fromEntries(['intro','outro'].flatMap(key=>{
+      const range=detail?.data?.episode?.[key];
+      const start=Number(range?.start),end=Number(range?.end);
+      return Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>start?[[key,{start,end}]]:[];
+    })),
     language: 'sub',
   };
   return result;

@@ -15,7 +15,7 @@ import { BRAND, IS_CINEMEE, IS_MANGEE } from './site.js';
 
 // Legacy unowned records stay in guest storage. Never silently assign them to a login.
 let scope = '';
-const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'discovery', 'settingsDirty', 'pendingPrefs'].includes(key) ? scope : '') + key;
+const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'discovery', 'recap', 'settingsDirty', 'pendingPrefs'].includes(key) ? scope : '') + key;
 const read = (key, fallback) => {
   try { const raw = localStorage.getItem(storageKey(key)); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
 };
@@ -262,7 +262,15 @@ export function restoreHistory(items) {
 /** Forget every saved position and watched tick (list statuses and favourites stay). */
 // A reset starts a new watched-set generation. Keep empty rows as reset markers.
 const nextReset = e => Math.max((e?.r || 0) + 1, Date.now() + clockOffset * 1000);
+export const yearLog=y=>read('recap',{})[y]||{};
+export function recordMinutes(a,seconds){
+ const data=read('recap',{}),y=new Date().getFullYear();
+ const rows=data[y]||{};
+ rows[a.id]={id:a.id,title:a.title,genres:a.genres||[],seconds:(rows[a.id]?.seconds||0)+Math.floor(seconds)};
+ data[y]=rows;write('recap',data);
+}
 export function clearProgress() {
+  write('recap',{});
   for (const e of Object.values(lib)) {
     if (!e.ep && !e.w.length) continue;
     e.r = nextReset(e);
@@ -273,6 +281,7 @@ export function clearProgress() {
 /** Signed-in: delete the account on the server, then sign out here. */
 export async function deleteAccount(password) {
   await post('/auth/delete', { password });
+  write('recap',{});
   sync.signedOut();
 }
 

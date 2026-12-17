@@ -248,3 +248,111 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.club {
+  max-width: 865px;
+  margin: auto;
+}
+.club form,
+.club .chips,
+.club textarea,
+.club-banner {
+  margin: 18px 0;
+}
+.club #lookup .input {
+  flex: 1;
+  min-width: 130px;
+}
+.club-banner {
+  padding: clamp(18px, 4vw, 56px);
+  border-radius: 22px;
+  color: #fff;
+  background: #21282e;
+  overflow-wrap: anywhere;
+}
+.club-banner h2 {
+  font-size: clamp(25px, 4vw, 52px);
+  letter-spacing: -0.04em;
+}
+label.club-banner {
+  padding: 14px;
+  margin: 0;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.club-banner.dusk {
+  background: linear-gradient(120deg, #462235, #a83736, #37212e);
+}
+.club-banner.ocean {
+  background: linear-gradient(135deg, #172f58, #126d8e, #203453);
+}
+.club-banner.orchid {
+  background: linear-gradient(120deg, #37184a, #773480, #282151);
+}
+.club-banner.forest {
+  background: linear-gradient(135deg, #16352a, #226942, #223728);
+}
+.club-post {
+  padding: 18px 0;
+  border-top: 1px solid #ffffff20;
+  overflow-wrap: anywhere;
+}
+.club-post p,
+.club-post details {
+  margin: 14px 0;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.club-post summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.club a[data-work],
+.club-post a:not(.chip) {
+  color: var(--accent);
+}
+#world-map svg {
+  width: 100%;
+  background: #101116;
+  border-radius: 14px;
+}
+#world-map path {
+  stroke: #141619;
+  stroke-width: 1;
+  cursor: pointer;
+}
+#world-map path:hover,
+#world-map path:focus {
+  fill: white !important;
+  fill-opacity: 1 !important;
+}
+.player .scene-skip,
+.player .seek-tip {
+  position: absolute;
+  bottom: 60px;
+  right: 18px;
+  z-index: 6;
+}
+.player .seek-tip {
+  right: auto;
+  transform: translateX(-50%);
+  padding: 6px;
+  background: #09090ced;
+  border-radius: 8px;
+  text-align: center;
+  pointer-events: none;
+}
+.player .seek-tip canvas {
+  display: block;
+}
+.player .scene-skip[hidden],
+.player .seek-tip[hidden] {
+  display: none !important;
+}
+#discussion {
+  margin: 16px 0;
+}
+#discover-trending select {
+  width: auto;
+  max-width: 135px;
+}

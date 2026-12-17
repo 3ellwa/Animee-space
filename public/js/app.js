@@ -208,8 +208,9 @@ export function mediaPrefsFor(id) {
 export function saveMediaPrefs(id, p) {
   let all = {};
   try { all = JSON.parse(localStorage.getItem(MEDIA_KEY) || '{}'); } catch { /* ignore */ }
+  const prev=all[id]||{};
   delete all[id];
-  all[id] = { rate: p.rate, volume: p.volume, muted: p.muted };
+  all[id] = {...prev,...p};
   const keys = Object.keys(all);
   if (keys.length > 200) keys.slice(0, keys.length - 200).forEach((k) => delete all[k]);
   try { localStorage.setItem(MEDIA_KEY, JSON.stringify(all)); } catch { /* ignore */ }
@@ -311,7 +312,10 @@ export async function route() {
       case 'requests': return await viewRequests(alive);
       case 'admin': return viewAdmin();
       case 'u': return await viewShared(parts[1], alive, query);
-      case 'stats': return viewStats();
+      case 'stats':
+        if(!IS_MANGEE&&query.has('community'))return await (await import('./views/community.js')).viewCommunity(query,alive);
+        if(!IS_MANGEE&&query.has('year'))return (await import('./views/community.js')).recap(Number(query.get('year')));
+        return viewStats();
       case 'account': return viewAccount(query);
       default: return viewNotFound();
     }
@@ -411,6 +415,7 @@ export async function viewHome(alive) {
     bindShelf('shelf-here', async () => shelfCards(list.slice(0, 20)), alive);
   }).catch(() => {});
 
+  if(!IS_MANGEE)moreDiscovery(alive,curated,season,cfg);
   const resume = document.getElementById('resume-shelf');
   if (IS_CINEMEE && store.getSettings().showContinue) fillContinue(() => {
     if (!alive()) return;
@@ -1344,6 +1349,7 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
 
   bindListSelect(a);
   bindFollow(a);
+  if(!IS_MANGEE)document.getElementById('info-box')?.insertAdjacentHTML('beforebegin','<a class="btn sm" href="/stats?community=1&title='+Number(a.id)+'">Reviews & shared watchlists</a>');
   // AniList link: its id is looked up in the browser (AniList refuses Cloudflare's servers).
   if (!IS_CINEMEE && !IS_MANGEE) aniList.aniListIdFor(a.id).then((al) => {
     const link = document.getElementById('anilist-link');
@@ -1582,3 +1588,59 @@ configReady.then(()=>showNews(metrics.config));
 showNotice();
 // The footer's link to the other site follows the current address (cinemee.localhost in development).
 document.querySelectorAll('.sibling-link').forEach((a) => { a.href = `${SIBLING.origin}/`; });
+
+function moreDiscovery(alive,curated,season,cfg){
+ const anchor=document.getElementById('popular-here');
+ if(!anchor)return;
+ const container=document.createElement('div');
+ anchor.after(container);
+ const filter=list=>unstarted(withoutHiddenGenres(list)).filter(x=>!store.notInterestedIds().has(String(x.id)));
+ function row(key,title,sub,load,more=''){
+   if(!alive())return;
+   const id='discover-'+key;
+   container.insertAdjacentHTML('beforeend',shelf(id,title,sub,more));
+   bindShelf(id,async()=>{try{return shelfCards(filter(await load()).slice(0,16))}catch{return ''}},alive);
+ }
+ api('/trending').then(data=>{
+   if(!alive())return;
+   const options=[['today','Today'],['week','7 days'],['month','30 days'],['egypt','Egypt · 7 days']].filter(([k])=>data[k]?.length);
+   if(!options.length)return;
+   const slot=document.createElement('div');container.prepend(slot);
+   let ticket=0;
+   function paint(k){
+    const version=++ticket;
+    slot.innerHTML=shelf('discover-trending',k==='egypt'?'Popular in Egypt':'Trending here','Based on daily viewers', '<select class="input" aria-label="Trending period">'+options.map(([v,label])=>'<option value="'+v+'" '+(k===v?'selected':'')+'>'+label+'</option>').join('')+'</select>');
+    slot.querySelector('select').onchange=e=>paint(e.target.value);
+    bindShelf('discover-trending',async()=>{
+      const titles=await curated(data[k]);
+      return shelfCards(filter(titles.sort((a,b)=>data[k].indexOf(String(a.id))-data[k].indexOf(String(b.id)))))||'<p>No matches with your filters.</p>';
+    },()=>alive()&&version===ticket);
+   }
+   paint(options[0][0]);
+ }).catch(()=>{});
+ const follows=(store.discoveryData().following||[]).filter(f=>['studio','person','voice'].includes(f.kind));
+ if(follows.length)row('credits','From people you follow','New credits since your last check',async()=>{
+   const pool=new Map();
+   const offset=Math.floor(Date.now()/86400000)%follows.length;
+   for(const f of [...follows.slice(offset),...follows.slice(0,offset)].slice(0,4)){
+     if(!alive())return [];
+     const path=f.kind==='person'?'/person/'+f.id:f.kind==='studio'?'/search?studio='+f.id:'/directory/voice/'+f.id;
+     const info=await api(path).catch(()=>({}));
+     for(const x of info.works||info.results||[])if(!f.known?.includes(x.id)&&x.id&&x.status!=='NOT_YET_RELEASED')pool.set(x.id,x);
+   }
+   return [...pool.values()].sort((a,b)=>(b.year||0)-(a.year||0));
+ },'<a href="/search?scope=saved">All follows ›</a>');
+ const history=store.continueList().filter(x=>x.title&&(!store.getRating(x.animeId)||store.getRating(x.animeId)>4));
+ if(!cfg.noPicks&&history.length&&history.length+store.ratedList().length>1){
+   const seed=history[0];
+   row('because','Because you watched '+esc(seed.title),'More like your last watch',async()=>{
+    const picks=await api('/picks?ids='+seed.animeId);
+    const watched=store.startedIds();
+    return (picks.results||[]).filter(x=>!watched.has(String(x.id))&&!store.getEntry(x.id)?.status);
+   })
+ }
+ row('gems','Hidden gems','Rated 8+ · fewer votes or followers than similar titles',async()=>{
+   const pool=[...new Map([...season,...((await api('/search?order=score')).results||[])].filter(x=>x.popularity>0).map(x=>[x.id,x])).values()].sort((a,b)=>a.popularity-b.popularity);
+   return pool.slice(0,Math.ceil(pool.length/2)).filter(x=>x.score>=80&&x.status!=='NOT_YET_RELEASED').sort((a,b)=>b.score-a.score)
+ })
+}

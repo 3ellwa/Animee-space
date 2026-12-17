@@ -50,6 +50,10 @@ export async function viewWatch(id, query, alive) {
   if (!alive()) return;
   document.title = `Watch ${a.title} · ${BRAND.title}`;
   store.rememberMeta(a);
+  let previousTime=0, previousAt=0, partial=0, previousEpisode;
+  const flushRecap=()=>{if(partial>=1){store.recordMinutes(a,partial);partial=0}};
+  window.addEventListener('pagehide',flushRecap);
+  onCleanup(()=>{window.removeEventListener('pagehide',flushRecap);flushRecap()});
   const meter=metrics.telemetry(a);
   onCleanup(()=>meter.close());
   const episodes = epData.episodes;
@@ -112,7 +116,7 @@ export async function viewWatch(id, query, alive) {
           <div class="pl-bar">
             <label><input type="checkbox" id="opt-autoplay" ${settings.autoplay ? 'checked' : ''}> Auto next</label>
             ${fillerCount || recapCount ? `<label title="Auto next skips filler and recap episodes"><input type="checkbox" id="opt-skipfiller" ${settings.skipFiller ? 'checked' : ''}> Skip filler</label>` : ''}
-            <label class="anime-only" title="Skips intros and outros where the player knows them (Kaze server)"><input type="checkbox" id="opt-autoskip" ${settings.autoskip ? 'checked' : ''}> Auto skip intro</label>
+            <label class="anime-only" title="Skips intros and outros where the player knows them (supported servers)"><input type="checkbox" id="opt-autoskip" ${settings.autoskip ? 'checked' : ''}> Auto skip intro</label>
             <span class="card-meta player-hint keys-hint" tabindex="0" title="Pause, seek and quality are inside the player. Keys: N next, P previous, ← → 10 seconds, W watched, F fullscreen.">⌨ Shortcuts</span>
             <span class="spacer"></span>
             <button class="btn sm wide-btn" id="wide-toggle" type="button" aria-pressed="false">⤢ Wide player</button>
@@ -157,7 +161,7 @@ export async function viewWatch(id, query, alive) {
             </div>
           </div>
         </section>
-        <div id="watch-seasons"></div>
+        <div id="discussion"></div><div id="watch-seasons"></div>
         <div id="watch-recs"></div>
       </div>
       <aside>
@@ -214,7 +218,7 @@ export async function viewWatch(id, query, alive) {
   // try anyway, and otherwise put the remote on the player, where OK goes full screen (and keeps it
   // playing). Back leaves full screen first (tv.js).
   const goFullOnTv = () => {
-    if (!isTv()) return;
+    if (!isTv() || document.activeElement?.matches('input,select,textarea')) return;
     const box = $('player').querySelector('.player');
     try { box?.focus({ preventScroll: true }); } catch { box?.focus(); }
     if (pressedRecently()) player.enterFullscreen({ quiet: true });
@@ -260,6 +264,7 @@ export async function viewWatch(id, query, alive) {
       if (store.getSettings().autoplay && next) {
         const skipped = next.number - current.number - 1;
         player.upNext({
+          seconds:[3,5,10,15].includes(Number(store.getSettings().countdown))?Number(store.getSettings().countdown):5,
           title: `${epName(next)}${next.title && !/^Episode \d+$/.test(next.title) ? ` · ${next.title}` : ''}`,
           label: skipped > 0 ? `Skipping ${skipped} filler/recap episode${skipped > 1 ? 's' : ''}` : '',
           onGo: () => goTo(next),
@@ -268,6 +273,10 @@ export async function viewWatch(id, query, alive) {
     },
     onProgress: ({ time, duration, ep }) => {
       meter.progress(time,duration,ep);
+      const now=Date.now(),elapsed=(now-previousAt)/1000,delta=time-previousTime;
+      if(previousEpisode===ep&&elapsed<120&&delta>0&&delta<=elapsed*2+2)partial+=Math.min(delta,elapsed);
+      previousAt=now;previousTime=time;previousEpisode=ep;
+      if(partial>=30)flushRecap();
       if (duration) lastDuration = duration;
       store.saveProgress({ animeId: a.id, ep, time, duration, title: a.title, cover: a.cover });
       if (time > 120) autoStatus('started');
@@ -665,6 +674,7 @@ export async function viewWatch(id, query, alive) {
     if (!ep) return;
     const navigation = ++sourceRequest;
     current = ep;
+    $('discussion').innerHTML='<a class="btn sm" href="/stats?community=1&title='+Number(a.id)+(isMovie(a)?'':'&episode='+Number(ep.number))+'">'+(isMovie(a)?'Reviews & shared watchlists':'Discuss episode '+Number(ep.number))+'</a>';
     range = groupOf(idx());
     history.replaceState(null, '', `/watch/${a.id}?ep=${ep.number}${party ? `&party=${party.code}` : ''}`);
     if (party?.role === 'host') setTimeout(sendPartyState, 800);
