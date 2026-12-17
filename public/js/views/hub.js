@@ -51,14 +51,17 @@ export async function viewNew(alive) {
 // A small bar under the menu after an update, with the dated list one tap away. "Got it" hides it
 // until the next update (per browser).
 export const NEWS = IS_MANGEE ? [
+  ['Dec 17', ["Changing chapters quickly keeps the right pages on screen","Your last page is saved when you leave the reader","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
   ['Nov 25', ['Welcome to mangee: manga from MangaDex, with the same lists, sync and pop-ups', 'Read by scrolling or one page at a time', 'Your exact page is saved', 'Arabic chapters in Settings', 'One account for animee, cinemee and mangee']],
 ] : IS_CINEMEE ? [
+  ['Dec 17', ["Tap an actor to explore their movies and TV shows","Open Full cast & crew for directors, writers and more","Jump to episode 1 in the selected season or type S2E4","Back returns you to the cast card you opened","Switching servers keeps your latest choice","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
   ['Nov 28', ['New ad-free server: Altair, with Arabic subtitles', 'Smart TVs: the picture stays inside the player box on older TVs', 'Smart TVs: the spotlight on the home page turns again']],
   ['Nov 24', ['Rate anything 1-10, and see your ratings in Stats', 'Share your list with a link (Account)', 'Popular on cinemee this week', 'Chat in watch parties', 'Use your own .srt subtitles (CC button, Atlas server)', 'Ad-free servers first: 3ellwa and JoJo', 'Two new servers with Arabic subtitles: Sirius and Rigel', 'Works on smart TVs with the remote (Settings → TV mode)']],
   ['Nov 23', ['Watch party: friends follow your episode and position, with reactions', 'Search finds titles even with typos, and remembers your recent searches', 'Weekly summary pop-ups (Settings)', 'Switch to where you are on your other device', 'My list, History and Stats open offline']],
   ['Nov 22', ['Seasons on TV pages, and season by season in the episode list', 'Hover a poster for its trailer', 'Share a moment: a link that opens at the exact minute', 'Continue on animee, right here', 'Real air times for TV', 'IMDb and Rotten Tomatoes scores', 'Search and remove items in History']],
   ['Nov 21', ['Welcome to cinemee: movies and TV, with the same lists, sync and pop-ups as animee', 'Up next stays in fullscreen', 'Save any title from its poster', 'Hide genres you skip']],
 ] : [
+  ['Dec 17', ["Switching servers keeps your latest choice","Clearing progress also resets watched ticks across devices","Repeated backup imports no longer duplicate history","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
   ['Nov 28', ['3ellwa and JoJo swapped places: 3ellwa now plays sub and dub', 'Smart TVs: the picture stays inside the player box on older TVs', 'Smart TVs: the spotlight on the home page turns again']],
   ['Nov 24', ['Rate anything 1-10, and see your ratings in Stats', 'Share your list with a link (Account)', 'Popular on animee this week', 'Chat in watch parties', '3ellwa remembers speed and volume per show', 'Ad-free servers first: 3ellwa and JoJo (the old Kaze and Ram)', 'Works on smart TVs with the remote (Settings → TV mode)']],
   ['Nov 23', ['Watch party: friends follow your episode and position, with reactions', 'Search handles typos better and remembers your recent searches', 'Weekly summary pop-ups (Settings)', 'Switch to where you are on your other device', 'My list, History and Stats open offline']],

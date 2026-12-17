@@ -1,6 +1,11 @@
-# Handoff: animee + cinemee (November 21, 2026)
+# Handoff: animee + cinemee + mangee (December 17, 2026)
 
 Everything needed to pick this project up cold. For what changed when, see `docs/CHANGELOG.md`.
+
+## December 17 release
+
+See AGENTS.md for release checks. Migration 0006_progress_reset.sql is applied on all three production databases. The library r column tracks watched resets. Legacy browser records remain available as guest data. Use Settings backup and restore for an explicit transfer.
+Cinemee profiles use /person/tmdb/{id}/{slug} and public/js/views/people.js. The title URL with ?credits=cast or ?credits=crew opens full credits. Test with node e2e/cinemee-people.mjs, node e2e/site-regressions.cjs and node e2e/reset-sqlite.mjs (recent Node with node:sqlite).
 
 ## What this is
 

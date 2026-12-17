@@ -1,3 +1,9 @@
+## December 17, 2026 — Cinemee profiles and site fixes
+
+- Cinemee now links cast and crew to TMDB profiles with filterable filmographies. Back restores focus. Episode jumps understand season numbers while saved links keep global numbering.
+- Animee and Cinemee ignore stale playback selections. Mangee protects chapter changes and commits pending reading progress before navigation.
+- All sites separate guest and account storage, report failed sign-outs, clear local history when requested, deduplicate imports and sync watched resets. Fresh API reads replace stale cache entries. Malformed routes use the missing-page view.
+
 ## TVs: the spotlight turns again
 
 - **Bug (TV):** the home page spotlight never moved on TVs. It pauses while focus is inside it or the mouse is over it; on a TV the remote's focus starts on its "Watch now" and LG's Magic Remote pointer can rest over it (and never "leave"), so it stayed on the first title. In TV mode it now keeps turning, waits a fresh 7 s after each key press, and moves focus to the same button on the next slide. Desktop still pauses on hover.
