@@ -54,7 +54,7 @@ export const NEWS = IS_MANGEE ? [
   ['Dec 17', ["Explore writers and artists from manga pages", "Find creators and save searches under Search → Saved", "Filter by chapter language", "Changing chapters quickly keeps the right pages on screen","Your last page is saved when you leave the reader","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
   ['Nov 25', ['Welcome to mangee: manga from MangaDex, with the same lists, sync and pop-ups', 'Read by scrolling or one page at a time', 'Your exact page is saved', 'Arabic chapters in Settings', 'One account for animee, cinemee and mangee']],
 ] : IS_CINEMEE ? [
-  ['Dec 17', ["Search for people and movie collections", "Follow actors and check for new credits under Search → Saved", "Save searches and filter by original language", "Tap an actor to explore their movies and TV shows","Open Full cast & crew for directors, writers and more","Jump to episode 1 in the selected season or type S2E4","Back returns you to the cast card you opened","Switching servers keeps your latest choice","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
+  ['Dec 17', ["Movies in a collection now keep the whole player and its controls on screen", "Search for people and movie collections", "Follow actors and check for new credits under Search → Saved", "Save searches and filter by original language", "Tap an actor to explore their movies and TV shows","Open Full cast & crew for directors, writers and more","Jump to episode 1 in the selected season or type S2E4","Back returns you to the cast card you opened","Switching servers keeps your latest choice","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
   ['Nov 28', ['New ad-free server: Altair, with Arabic subtitles', 'Smart TVs: the picture stays inside the player box on older TVs', 'Smart TVs: the spotlight on the home page turns again']],
   ['Nov 24', ['Rate anything 1-10, and see your ratings in Stats', 'Share your list with a link (Account)', 'Popular on cinemee this week', 'Chat in watch parties', 'Use your own .srt subtitles (CC button, Atlas server)', 'Ad-free servers first: 3ellwa and JoJo', 'Two new servers with Arabic subtitles: Sirius and Rigel', 'Works on smart TVs with the remote (Settings → TV mode)']],
   ['Nov 23', ['Watch party: friends follow your episode and position, with reactions', 'Search finds titles even with typos, and remembers your recent searches', 'Weekly summary pop-ups (Settings)', 'Switch to where you are on your other device', 'My list, History and Stats open offline']],
@@ -69,7 +69,7 @@ export const NEWS = IS_MANGEE ? [
   ['Nov 21', ['Resume where you stopped on 3ellwa, with Start over', 'Auto skip intros and outros', 'Up next stays in fullscreen', 'Save any show from its poster', 'Select mode on My list', 'Hide genres you skip', '← → jump 10 seconds', 'Follow shows from the schedule', 'Picked for you on the home page']],
   ['Earlier', ['New-episode pop-ups', 'My Anime hub with Requests', 'Continue on any device', 'Short server names']],
 ];
-export const NEWS_VERSION = `${BRAND.name}-${NEWS[0][0]}-discovery`;
+export const NEWS_VERSION = `${BRAND.name}-${NEWS[0][0]}-discovery${IS_CINEMEE ? '-player' : ''}`;
 export function showNews() {
   let seen = '';
   try { seen = localStorage.getItem('animee-space:news') || ''; } catch { /* ignore */ }

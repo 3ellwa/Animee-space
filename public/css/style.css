@@ -937,7 +937,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 5px; border-radius: 5p
 :root[data-site="cinemee"] .anime-only, :root[data-site="mangee"] .anime-only, :root[data-site="mangee"] .video-only { display: none !important; }
 /* A movie has a single "episode": no episode list beside the player. */
 .watch-grid.is-movie > aside { display: none; }
-.watch-grid.is-movie { grid-template-columns: 1fr; }
+.watch-grid.is-movie { grid-template-columns: minmax(0, 1fr); }
 
 /* Next episode: the brand colour, glowing (lime on animee, red on cinemee). */
 .btn.next-glow { background: var(--lime); color: var(--ink); border-color: var(--lime); box-shadow: var(--glow); font-weight: 700; }

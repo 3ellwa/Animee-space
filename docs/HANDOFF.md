@@ -2,6 +2,10 @@
 
 Everything needed to pick this project up cold. For what changed when, see `docs/CHANGELOG.md`.
 
+## Cinemee movie layout
+
+Keep the movie grid track at minmax(0, 1fr). The six-film fixture in e2e/cinemee-people.mjs checks that collection cards cannot stretch the player.
+
 ## Discovery (December 17)
 
 Search categories use /search?scope=character, voice, studio, person, collection, creator or saved. The site determines which are available. Profile links preserve provider IDs. The Worker routes /api/directory/{kind}/{id} to the current catalogue. TMDB people retain the /person/tmdb route. Long anime credits have a local title/role filter.

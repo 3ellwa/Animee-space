@@ -62,7 +62,11 @@ try {
           'movie',
         );
       if (path.endsWith('/extras')) json = { characters: cast };
-      if (path.endsWith('/seasons')) json = { seasons: [] };
+      if (path.endsWith('/seasons')) json = {
+        seasons: path.includes('/551/') ? Array.from({ length: 6 }, (_, i) => ({
+          id: String(i + 1) + '1', title: 'Film ' + i, format: 'MOVIE',
+        })) : [],
+      };
       if (path.endsWith('/credits')) json = { people: [person], page: 1, pages: 1, total: 1 };
       if (path.endsWith('/episodes'))
         json = {
@@ -99,6 +103,26 @@ try {
     await p.getByText('Full cast & crew').click();
     await p.getByRole('link', { name: 'Crew', exact: true }).click();
     await p.waitForSelector('.credits-view .face');
+    await p.goto('https://cinemee.invalid/watch/551');
+    await p.waitForSelector('.season-row');
+    for (const size of [{width, height:800}, {width:1536,height:782}, {width:1920,height:1080}]) {
+      await p.setViewportSize(size);
+      if (size.width === 1920) {
+        await p.goto('https://cinemee.invalid/watch/551?tv=1');
+        await p.waitForSelector('html.tv .season-row');
+        for (const key of ['ArrowRight','ArrowLeft']) await p.keyboard.press(key);
+      }
+      const inside = await p.evaluate(() => {
+        const box = document.querySelector('.watch-grid.is-movie').getBoundingClientRect();
+        const player = document.querySelector('.player').getBoundingClientRect();
+        return player.width > 0 && player.right <= box.right + 1 && player.left >= box.left - 1 &&
+          player.right <= innerWidth + 1 && Math.abs(player.height - player.width * 9/16) < 1;
+      });
+      if(size.width===1920) await p.keyboard.press('Escape');
+      assert.ok(inside, 'Movie player fits at ' + size.width);
+    }
+    await p.waitForLoadState();
+    await p.setViewportSize({width,height:800});
     await p.goto('https://cinemee.invalid/watch/772');
     await p.selectOption('#ep-range', '1');
     await p.fill('#ep-find', '1');

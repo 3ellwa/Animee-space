@@ -1,3 +1,7 @@
+## December 17, 2026 — Cinemee movie layout
+
+- The collection strip scrolls inside the movie column without widening the player or clipping controls.
+
 ## December 17, 2026 — Character and creator discovery
 
 - Animee now connects characters, voice actors, production staff and studios. Switch the cast language where English and Japanese credits are available.
