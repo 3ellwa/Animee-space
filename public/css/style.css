@@ -1190,3 +1190,45 @@ html.tv .player:focus:not(:fullscreen)::after {
   z-index: 7; padding: 10px 20px; border-radius: 999px; background: var(--lime); color: var(--ink);
   font-weight: 700; font-size: 18px; white-space: nowrap; pointer-events: none;
 }
+
+/* Cinemee credits */
+.credits-view { max-width: 1060px; margin: 24px auto 80px; overflow-wrap: anywhere; }
+.credits-view h1 { font-size: clamp(30px,5vw,62px); letter-spacing: -.045em; line-height: 1.06; margin: 12px 0; }
+.credits-view h2 { margin: 36px 0 16px; }
+.credits-view small,.face small { display: block; color: var(--fog); margin-top: 4px; line-height: 1.4; }
+.credit-link,.credits-view .credit-link,.credits-view [aria-current=page] { color: var(--zest); }
+.credits-view .input { width: auto; max-width: 100%; }
+.portrait { position: relative; display: grid; place-items: center; overflow: hidden; background: linear-gradient(145deg,#49222c,#1b1720); color: #ffd9dd; aspect-ratio: 2/3; border-radius: 14px; font-weight: 700; }
+.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,240px),1fr)); gap: 10px; margin: 16px 0 28px; }
+.face { display: grid; grid-template-columns: 56px minmax(0,1fr); align-items: center; gap: 14px; padding: 8px 14px 8px 8px; border-radius: 16px; background: var(--graphite); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.face .portrait { border-radius: 10px; aspect-ratio: 4/5; }
+a.face:hover,.work:hover,.known a:hover { color: var(--zest); border-color: var(--accent); }
+.person-intro { display: grid; grid-template-columns: 21% minmax(0,1fr); align-items: center; gap: 5%; padding: 4%; border-radius: 24px; background: radial-gradient(ellipse at top left,#57212b,transparent 70%),var(--graphite); }
+.person-intro .portrait { font-size: 2rem; }
+.person-bio { white-space: pre-line; line-height: 1.6; margin: 14px 0 6px; }
+.person-bio:has(+ button):not(.expanded) { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#bio-more { border: 0; background: transparent; cursor: pointer; padding: 6px 0; }
+.known { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 16px; }
+.known .portrait { margin-bottom: 10px; }
+.work { display: grid; grid-template-columns: 55px 1fr auto; gap: 14px; align-items: center; padding: 16px 4px; border-bottom: 1px solid var(--line); }
+.work time,#work-count { color: var(--fog); font-size: 14px; font-variant-numeric: tabular-nums; }
+.work > :last-child { text-align: right; font-size: 13px; }
+.title-more > summary { cursor: pointer; list-style: none; }
+.title-more > summary::after { content: ' +'; }
+.title-more[open] > summary::after { content: ' −'; }
+.title-more[open] { flex-basis: 100%; }
+.title-more .actions { padding: 12px 0; }
+#jump-error:not(:empty) { flex-basis: 100%; color: var(--zest); }
+#jump-error:empty { display: none; }
+@media (max-width: 650px) {
+  .person-intro { grid-template-columns: 24% 1fr; gap: 14px; padding: 18px; }
+  .person-intro > div { display: contents; }
+  .person-intro > div > * { grid-column: 1/-1; margin: 0; }
+  .person-intro > div > strong,.person-intro > div > h1 { grid-column: 2; align-self: end; }
+  .person-intro > div > h1 { align-self: start; }
+  .person-intro > .portrait { grid-row: span 2; }
+  .known { display: flex; overflow-x: auto; padding: 4px 2px 12px; }
+  .known a { flex: 0 0 38%; font-size: 14px; }
+  .work { grid-template-columns: 40px 1fr auto; gap: 9px; }
+}

@@ -1,3 +1,4 @@
+import { rememberEpisodes, findJump } from '../episodes.js';
 // Split out of app.js (see app.js for the router and shared helpers).
 import { api } from '../api.js';
 import * as store from '../store.js';
@@ -49,6 +50,7 @@ export async function viewWatch(id, query, alive) {
   document.title = `Watch ${a.title} · ${BRAND.title}`;
   store.rememberMeta(a);
   const episodes = epData.episodes;
+  if (IS_CINEMEE) rememberEpisodes(a.id, episodes);
 
   if (!episodes.length) {
     app.innerHTML = `<div class="empty"><h2>No episodes yet</h2><p>${esc(T(a))} ${IS_CINEMEE ? "isn't out yet" : "hasn't released any episodes"}.</p>
@@ -160,7 +162,8 @@ export async function viewWatch(id, query, alive) {
           <div class="ep-head">
             <h3>Episodes <small class="card-meta">(${episodes.length})</small></h3>
             ${groups.length > 1 ? `<select id="ep-range" aria-label="${bySeason ? 'Season' : 'Episodes'}">${groups.map((g, i) => `<option value="${i}">${esc(g.label)}</option>`).join('')}</select>` : ''}
-            <input class="input" id="ep-find" type="number" min="1" max="${episodes.length}" placeholder="EP #">
+            <input class="input" id="ep-find" type="text" inputmode="${IS_CINEMEE ? 'text' : 'numeric'}" aria-label="Jump to episode" placeholder="${IS_CINEMEE ? '1 or S2E4' : 'EP #'}">
+            <small id="jump-error" role="status"></small>
           </div>
           <div class="ep-list${wide ? ' wide' : ''}" id="ep-list"></div>
           ${fillerCount || recapCount ? `<div class="ep-legend">Filler guide: <span class="lg filler">${fillerCount} filler</span>${recapCount ? ` · <span class="lg recap">${recapCount} recap</span>` : ''} · <span class="lg canon">${episodes.length - fillerCount - recapCount} story</span></div>` : ''}
@@ -506,11 +509,13 @@ export async function viewWatch(id, query, alive) {
     const b = e.target.closest('.ep');
     if (b) goTo(episodes.find((x) => x.number === Number(b.dataset.n)));
   };
-  if ($('ep-range')) $('ep-range').onchange = (e) => { range = Number(e.target.value); renderEpisodes(); };
+  if ($('ep-range')) $('ep-range').onchange = (e) => { range = Number(e.target.value); $('jump-error').textContent = ''; renderEpisodes(); };
   $('ep-find').onkeydown = (e) => {
     if (e.key !== 'Enter') return;
-    const target = episodes.find((x) => x.number === Number(e.target.value));
-    if (target) goTo(target);
+    const season = IS_CINEMEE ? groups[range]?.season ?? episodes[0]?.season : undefined;
+    const { target, error } = findJump(episodes, e.target.value, season);
+    $('jump-error').textContent = error || '';
+    if (target) { e.target.value = ''; goTo(target); }
   };
 
   function renderServers() {
@@ -544,15 +549,19 @@ export async function viewWatch(id, query, alive) {
   // A server you clicked, until we know whether it played.
   let chosenServer = null;
   // explicit: ask for exactly this server (automatic retries), instead of "this one first".
+  let sourceRequest = 0;
   async function playSource(startAt, { explicit = false } = {}) {
+    const ticket = ++sourceRequest;
+    const selected = server;
     const ep = current;
     player.busy(explicit ? `Trying ${serverName(server)}…` : 'Loading episode…');
     try {
-      const mode = explicit ? `server=${encodeURIComponent(server.id)}` : `server=auto&preferred=${encodeURIComponent(server.id)}`;
+      const mode = explicit ? `server=${encodeURIComponent(selected.id)}` : `server=auto&preferred=${encodeURIComponent(selected.id)}`;
       // Wait briefly for the AniList ID; without it VidNest/TryEmbed are simply skipped by the fallback.
       const al = await Promise.race([aniListIdP, new Promise((r) => setTimeout(() => r(null), 2500))]);
-      const src = await api(`/episode/${encodeURIComponent(ep.id)}/sources?${mode}&category=${server.category}${al ? `&al=${al}` : ''}`, { fresh: true });
-      if (!alive() || ep !== current) return;
+      if (!alive() || ticket !== sourceRequest) return;
+      const src = await api(`/episode/${encodeURIComponent(ep.id)}/sources?${mode}&category=${selected.category}${al ? `&al=${al}` : ''}`, { fresh: true });
+      if (!alive() || ep !== current || ticket !== sourceRequest) return;
       if (!src.provider) src.provider = server.id;
       // Your own subtitle file for this episode goes to Atlas (EmbedMaster) as sub_url[] / sub_label[].
       const mySub = customSub();
@@ -580,7 +589,7 @@ export async function viewWatch(id, query, alive) {
       else if (src.embedUrl && startAt > 15 && !['vidnest', 'tryembed', 'megaplay', 'vidnext', 'vidcore', 'vidfast', 'vidlink', 'animeembed', 'aniembed'].includes(src.provider)) showNote(`You stopped at <b>${clock(startAt)}</b>. Skip there in the player.`);
       else if (note.querySelector('button') === null) showNote('');
     } catch (err) {
-      if (!alive() || ep !== current) return;
+      if (!alive() || ep !== current || ticket !== sourceRequest) return;
       tried.add(server.id);
       // Automatic mode already tried every server in this language on the Worker.
       if (!explicit) servers.filter((s) => s.category === server.category).forEach((s) => tried.add(s.id));
@@ -643,6 +652,7 @@ export async function viewWatch(id, query, alive) {
 
   async function goTo(ep) {
     if (!ep) return;
+    const navigation = ++sourceRequest;
     current = ep;
     range = groupOf(idx());
     history.replaceState(null, '', `/watch/${a.id}?ep=${ep.number}${party ? `&party=${party.code}` : ''}`);
@@ -664,7 +674,7 @@ export async function viewWatch(id, query, alive) {
     $('server-list').innerHTML = '<span class="card-meta">Loading servers…</span>';
     try {
       const data = await api(`/episode/${encodeURIComponent(ep.id)}/servers`);
-      if (!alive() || ep !== current) return;
+      if (!alive() || navigation !== sourceRequest || ep !== current) return;
       servers = data.servers;
       const prefs = store.getSettings();
       // This show's own sub/dub choice wins over the general setting.
@@ -688,7 +698,7 @@ export async function viewWatch(id, query, alive) {
       partyAt = null;
       await playSource(shared ?? (p && p.ep === ep.number ? p.time : 0));
     } catch (err) {
-      if (alive()) player.msg(`Couldn't load servers: ${err.message}`);
+      if (alive() && navigation === sourceRequest) player.msg(`Couldn't load servers: ${err.message}`);
     }
   }
 
@@ -1007,7 +1017,7 @@ export async function viewWatch(id, query, alive) {
   goTo(current);
   // ?ep=999 on a 24-episode show: say so instead of silently playing another episode.
   if (missingEp) {
-    showNote(`Episode ${esc(String(missingEp))} isn't out or doesn't exist, so this is Episode ${current.number}.`);
+    showNote(`Episode ${esc(String(missingEp))} isn't out or doesn't exist, so this is ${esc(epName(current))}.`);
     note.dataset.sticky = '1';
   }
 }

@@ -1,3 +1,6 @@
+import { castPreview, viewCredits, viewPerson } from './views/people.js';
+import { episodeLabel } from './episodes.js';
+import { rememberPosition, restorePosition } from './return-position.js';
 import './compat.js'; // first: fills gaps in older (TV) browsers before anything else runs
 import { api } from './api.js';
 import * as store from './store.js';
@@ -231,13 +234,19 @@ export function viewNotFound() {
 // Real paths (/anime/52991/frieren-…), so every page can be indexed and shared. Links inside the
 // site are handled here without a full reload; old #/ links are converted once on load.
 export function parseHash() {
-  return { parts: location.pathname.split('/').filter(Boolean).map(decodeURIComponent), query: new URLSearchParams(location.search) };
+  const query = new URLSearchParams(location.search);
+  try {
+    return { parts: location.pathname.split('/').filter(Boolean).map(decodeURIComponent), query };
+  } catch {
+    return { parts: ['invalid-url'], query };
+  }
 }
 export const slugify = (t) => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 // The English title makes the slug, so a show keeps one address whatever the title setting.
 // animee: /anime/123/slug. cinemee: /movie/5501/fight-club or /tv/13992/game-of-thrones.
 export const animeHref = (a) => `/${IS_CINEMEE ? (/1$/.test(String(a.id)) ? 'movie' : 'tv') : IS_MANGEE ? 'manga' : 'anime'}/${a.id}${a.title ? '/' + slugify(a.title) : ''}`;
 export function go(url, { replace = false } = {}) {
+  if (IS_CINEMEE && !replace) rememberPosition();
   history[replace ? 'replaceState' : 'pushState'](null, '', url);
   route();
 }
@@ -273,6 +282,7 @@ export async function route() {
       case 'pick': return viewPick(alive);
       case 'settings': return viewSettings(alive);
       case 'anime': return await viewAnime(parts[1], alive, query);
+      case 'person': return IS_CINEMEE ? await viewPerson(parts, query, alive) : viewNotFound();
       case 'movie': case 'tv': return IS_CINEMEE ? await viewAnime(parts[1], alive, query) : viewNotFound();
       case 'manga': return IS_MANGEE ? await viewAnime(parts[1], alive, query) : viewNotFound();
       case 'read': return IS_MANGEE ? await viewRead(parts[1], query, alive) : viewNotFound();
@@ -326,7 +336,7 @@ export async function viewHome(alive) {
     `<h1 class="sr-only">${BRAND.title}: ${IS_CINEMEE ? 'watch movies and TV' : IS_MANGEE ? 'read manga' : 'watch anime'}</h1>` +
     spotlight(season.filter((x) => !store.notInterestedIds().has(String(x.id))).slice(0, 8)) +
     `<nav class="quick" aria-label="Shortcuts">${quick.map(([label, href]) => `<a class="chip" href="${href}">${label}</a>`).join('')}</nav>` +
-    (cont.length ? section(`Continue ${WORDS.watching}`, '<div class="row">' + cont.map(contCard).join('') + '</div>') : '') +
+    '<div id="resume-shelf">' + (cont.length ? section(`Continue ${WORDS.watching}`, '<div class="row">' + cont.map(contCard).join('') + '</div>') : '') + '</div>' +
     '<div id="sibling-cont"></div>' +
     '<div id="picked"></div>' +
     (IS_MANGEE
@@ -371,11 +381,20 @@ export async function viewHome(alive) {
     bindShelf('shelf-here', async () => shelfCards(list.slice(0, 20)), alive);
   }).catch(() => {});
 
-  app.querySelectorAll('.cont .x').forEach(b => b.onclick = e => {
+  const resume = document.getElementById('resume-shelf');
+  if (IS_CINEMEE && store.getSettings().showContinue) fillContinue(() => {
+    if (!alive()) return;
+    const latest = store.continueList().filter(p => p.title);
+    resume.innerHTML = latest.length ? section('Continue watching', '<div class="row">' + latest.map(contCard).join('') + '</div>') : '';
+    checkNewEpisodes(latest, alive);
+  });
+  resume.onclick = e => {
+    const b = e.target.closest('.cont .x');
+    if (!b) return;
     e.preventDefault();
     store.removeProgress(b.dataset.id);
     b.closest('.cont').remove();
-  });
+  };
   bindSpotlight(alive);
   checkNewEpisodes(cont, alive);
   bindShelf('shelf-top', async () => rankCards(unstarted(season).slice(0, 10)), alive);
@@ -492,7 +511,7 @@ export function checkNewEpisodes(cont, alive) {
       if (!cardEl) continue;
       cardEl.href = `/watch/${p.animeId}?ep=${next}`;
       const badge = cardEl.querySelector('.new-ep');
-      badge.textContent = `Episode ${next} is out`;
+      badge.textContent = IS_CINEMEE ? episodeLabel(p.animeId,next,p.seasonMap) + " is out" : `Episode ${next} is out`;
       badge.hidden = false;
     }
   }).catch(() => {});
@@ -649,13 +668,20 @@ export function spotlight(list) {
   </section>`;
 }
 
+export async function fillContinue(update) {
+  const ids = store.continueList().map(p => p.animeId);
+  for (let i = 0; i < ids.length; i += 6) {
+    if (await store.ensureMeta(ids.slice(i,i+6))) update();
+  }
+}
+
 export function contCard(p) {
   const pct = p.duration ? Math.min(100, (p.time / p.duration) * 100) : 0;
   return `<a class="cont" href="/watch/${p.animeId}?ep=${p.ep}">
     <img src="${esc(p.cover)}" alt="${esc(p.title)} poster" loading="lazy">
     <div style="min-width:0;flex:1">
       <div class="c-title">${esc(p.title)}</div>
-      <div class="c-meta">${isMovie(p) ? 'Movie' : IS_MANGEE ? `Page ${(p.time || 0) + 1}${p.duration ? ` of ${p.duration}` : ''}` : `Episode ${p.ep}`}</div>
+      <div class="c-meta">${isMovie(p) ? 'Movie' : IS_MANGEE ? `Page ${(p.time || 0) + 1}${p.duration ? ` of ${p.duration}` : ''}` : IS_CINEMEE ? episodeLabel(p.animeId,p.ep,p.seasonMap) : `Episode ${p.ep}`}</div>
       <span class="new-ep" hidden></span>
       <div class="progress"><i style="width:${pct.toFixed(1)}%"></i></div>
     </div>
@@ -860,7 +886,8 @@ export function loadExtras(id, alive, slots) {
   api(`/anime/${id}/extras`).then((x) => {
     if (!alive()) return;
     const chars = slots.chars && document.getElementById(slots.chars);
-    if (chars && x.characters?.length) chars.innerHTML = section(IS_CINEMEE ? 'Cast' : 'Characters & voice actors', `<div class="chars">${x.characters.map((c) => `
+    if (chars && IS_CINEMEE) chars.innerHTML = castPreview(x.characters || []);
+    else if (chars && x.characters?.length) chars.innerHTML = section(IS_CINEMEE ? 'Cast' : 'Characters & voice actors', `<div class="chars">${x.characters.map((c) => `
       <div class="char">
         <div><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}<small>${esc(c.role)}</small></span></div>
         ${c.va ? `<div><img src="${esc(c.va.image)}" alt="${esc(c.va.name)}" loading="lazy"><span>${esc(c.va.name)}<small>Japanese</small></span></div>` : ''}
@@ -891,7 +918,13 @@ export function loadExtras(id, alive, slots) {
       }
     }
     if (recs && x.recommendations?.length) recs.innerHTML = section('You might also like', grid(store.notInterestedIds().size ? x.recommendations.filter((r) => !store.notInterestedIds().has(String(r.id))).slice(0, slots.limit || 12) : x.recommendations.slice(0, slots.limit || 12)));
-  }).catch(() => {});
+  }).catch(() => {
+    const slot = slots.chars && document.getElementById(slots.chars);
+    if (alive() && IS_CINEMEE && slot) {
+      slot.innerHTML = '<button class="btn">Retry cast and credits</button>';
+      slot.firstChild.onclick = () => loadExtras(id, alive, slots);
+    }
+  });
 }
 
 export function listSelect(a) {
@@ -1177,6 +1210,7 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
   store.rememberMeta(a);
   // Old or slug-less links settle on the show's one canonical address.
   if (location.pathname !== animeHref(a)) history.replaceState(null, '', animeHref(a) + location.search);
+  if (IS_CINEMEE && query.has('credits')) return viewCredits(a, query, alive);
   const prog = store.getProgress(a.id);
   // An airing show can be missing its episode count; it still has episodes to watch.
   // A manga is readable only when chapters are here (licensed series often have none on MangaDex).
@@ -1201,17 +1235,19 @@ export async function viewAnime(id, alive, query = new URLSearchParams()) {
           </div>
           <div class="actions">
             ${canWatch
-              ? `<a class="btn primary" href="/watch/${a.id}${prog ? `?ep=${prog.ep}` : ''}">▶ ${prog ? (isMovie(a) ? 'Resume' : IS_CINEMEE ? `Continue episode ${prog.ep}` : IS_MANGEE ? `Continue reading` : `Continue EP ${prog.ep}`) : `${WORDS.Watch} now`}</a>`
+              ? `<a class="btn primary" href="/watch/${a.id}${prog ? `?ep=${prog.ep}` : ''}">▶ ${prog ? (isMovie(a) ? 'Resume' : IS_CINEMEE ? `Continue ${episodeLabel(a.id, prog.ep, a.seasonMap)}` : IS_MANGEE ? `Continue reading` : `Continue EP ${prog.ep}`) : `${WORDS.Watch} now`}</a>`
               : IS_MANGEE
                 ? `<span class="btn" aria-disabled="true">No chapters here</span>${a.officialUrl ? `<a class="btn primary" href="${esc(a.officialUrl)}" target="_blank" rel="noopener">Read it officially ↗</a>` : ''}`
                 : '<span class="btn" aria-disabled="true">Not released yet</span>'}
             ${listSelect(a)}
             ${followButton(a)}
-            ${canWatch && !isMovie(a) && a.availableEpisodes > 1 ? `<a class="btn" href="/watch/${a.id}?ep=${a.availableEpisodes}">${IS_MANGEE ? 'Newest chapter' : `Newest: episode ${a.availableEpisodes}`}</a>` : ''}
-            ${canWatch && prog && !isMovie(a) && prog.ep > 1 ? `<a class="btn" href="/watch/${a.id}?ep=1">From ${WORDS.ep} 1</a>` : ''}
-            ${listButtons(a)}
             ${ratingSelect(a)}
+            ${IS_CINEMEE ? '<details class="title-more"><summary class="btn">More actions</summary><div class="actions">' : ''}
+            ${canWatch && !isMovie(a) && a.availableEpisodes > 1 ? `<a class="btn" href="/watch/${a.id}?ep=${a.availableEpisodes}">${IS_MANGEE ? 'Newest chapter' : IS_CINEMEE ? "Newest · " + episodeLabel(a.id,a.availableEpisodes,a.seasonMap) : `Newest: episode ${a.availableEpisodes}`}</a>` : ''}
+            ${canWatch && prog && !isMovie(a) && prog.ep > 1 ? `<a class="btn" href="/watch/${a.id}?ep=1">${IS_CINEMEE ? 'Start over' : 'From ' + WORDS.ep + ' 1'}</a>` : ''}
+            ${listButtons(a)}
             <button class="btn" id="share" type="button">Share</button>
+            ${IS_CINEMEE ? '</div></details>' : ''}
             ${query.get('from') === 'random' ? '<a class="btn" href="/random">🎲 Another random</a>' : ''}
           </div>
           ${a.status === 'RELEASING' && nextBroadcast(a.broadcast) ? (nextBroadcast(a.broadcast) - 7 * 86400e3 > Date.now() - 3 * 3600e3
@@ -1424,7 +1460,13 @@ window.addEventListener('animee:navigate', () => {
 setupSearch();
 // Old #/ links (shared before paths existed) become real paths.
 if (location.hash.startsWith('#/')) history.replaceState(null, '', location.hash.slice(1) || '/');
-window.addEventListener('popstate', route);
+if (IS_CINEMEE) history.scrollRestoration = 'manual';
+window.addEventListener('popstate', async event => {
+  const ready = route();
+  const token = navToken;
+  await ready;
+  if (IS_CINEMEE) restorePosition(event.state?.position, () => token === navToken);
+});
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = e.target.closest('a[href]');
@@ -1434,6 +1476,7 @@ document.addEventListener('click', (e) => {
   if (a.getAttribute('href').startsWith('#')) return; // in-page anchors such as the skip link
   e.preventDefault();
   if (path + a.search === location.pathname + location.search) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (IS_CINEMEE) a.focus({ preventScroll: true });
   go(path + a.search + a.hash);
 });
 
@@ -1452,7 +1495,7 @@ store.onSyncChange(({ user, synced, changed }) => {
   if (synced && (firstSync || changed?.size)) {
     firstSync = false;
     const page = parseHash().parts[0];
-    if (page === undefined || page === 'watchlist') route(); // never interrupt the player
+    if (page === undefined || page === 'watchlist' || (IS_CINEMEE && page === 'me')) route(); // never interrupt the player
   }
 });
 
@@ -1482,12 +1525,11 @@ export function showNotice() {
 
 // Before the first page renders: the player builds itself differently on a TV.
 initTv();
-route();
+store.initAccount(route).finally(() => setTimeout(() => {
+  inbox.refreshInbox().catch(() => {});
+  push.syncFollows();
+}, 1500));
 showNews();
 showNotice();
 // The footer's link to the other site follows the current address (cinemee.localhost in development).
 document.querySelectorAll('.sibling-link').forEach((a) => { a.href = `${SIBLING.origin}/`; });
-store.initAccount().finally(() => setTimeout(() => {
-  inbox.refreshInbox().catch(() => {});
-  push.syncFollows(); // follows may have changed on another device
-}, 1500));

@@ -6,7 +6,7 @@ import * as inbox from '../inbox.js';
 import * as push from '../push.js';
 import * as aniList from '../anilist.js';
 import { BRAND, IS_CINEMEE, IS_MANGEE, SIBLING } from '../site.js';
-import { app, card, checkNewEpisodes, contCard, esc, grid, loader, parseHash, section } from '../app.js';
+import { app, card, checkNewEpisodes, contCard, fillContinue, esc, grid, loader, parseHash, section } from '../app.js';
 
 // ---------- new for you ----------
 export async function viewNew(alive) {
@@ -151,6 +151,10 @@ export function viewMe() {
     ${cont.length ? `<div class="cont-grid">${cont.map(contCard).join('')}</div>`
       : '<div class="empty"><p>Nothing here yet. Play any episode and it waits for you here, at the exact episode and second.</p><a class="btn" href="/">Find something to watch</a></div>'}`;
   addHub('me');
+  if (IS_CINEMEE) {
+    const heading = app.querySelector('.hub-sub');
+    fillContinue(() => { if (heading?.isConnected) viewMe(); });
+  }
   app.querySelectorAll('.cont .x').forEach((b) => b.onclick = (e) => {
     e.preventDefault();
     store.removeProgress(b.dataset.id);

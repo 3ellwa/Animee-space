@@ -1,3 +1,4 @@
+import { episodeLabel } from '../episodes.js';
 // Split out of app.js (see app.js for the router and shared helpers).
 import { api } from '../api.js';
 import * as store from '../store.js';
@@ -164,7 +165,7 @@ export function viewWatchlist(query) {
       if (groups[groups.length - 1]?.label !== label) groups.push({ label, items: [] });
       groups[groups.length - 1].items.push(h);
     }
-    const epText = (h) => (IS_CINEMEE && String(h.animeId).endsWith('1') ? 'Movie' : `Episode ${h.ep}`);
+    const epText = (h) => (IS_CINEMEE && String(h.animeId).endsWith('1') ? 'Movie' : IS_CINEMEE ? episodeLabel(h.animeId,h.ep) : `Episode ${h.ep}`);
     app.innerHTML = `<h2 class="hub-sub">watch history</h2>
       <p class="card-meta">Every episode you opened in this browser, newest first. History stays on this device.</p>
       ${opened.length ? `<form class="filter-row" id="hist-find"><input class="input" type="search" name="q" value="${esc(hq)}" placeholder="Search your history…" aria-label="Search your history"></form>

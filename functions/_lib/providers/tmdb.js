@@ -134,6 +134,7 @@ export function normalize(raw, typeHint) {
     status,
     episodes,
     availableEpisodes: aired,
+    seasonMap: movie || !raw.seasons ? undefined : tvSeasons(String(raw.id), raw).map(({ season, episodes, startEp }) => ({ season, episodes, startEp })),
     seasonCount: movie ? null : Number(raw.number_of_seasons) || null,
     duration: Number(runtime) || null,
     score: raw.vote_average ? Math.round(raw.vote_average * 10) : null,
@@ -215,10 +216,9 @@ export const getAnimeWithCount = getAnime; // TMDB already says how many episode
 
 export async function getExtras(rawId) {
   const { raw, type } = await details(rawId);
+  if (raw.adult) throw fail(404, 'Title not found');
   // Cast: the actor's photo and name, with the character they play underneath.
-  const characters = (raw.credits?.cast || []).slice(0, 12).map((c) => ({
-    name: c.name, role: c.character || '', image: img(c.profile_path, 'w185'), va: null,
-  })).filter((c) => c.name);
+  const characters = people(raw, 'cast').slice(0, 12);
   const recommendations = list(raw.recommendations, type).slice(0, 12);
   // Scores from OMDb when OMDB_KEY is set; the IMDb link either way.
   const imdbId = type === 'movie' ? raw.imdb_id : raw.external_ids?.imdb_id;
@@ -534,3 +534,55 @@ export async function titleNames(rawId) {
 
 /** Test hook: forget cached details and episode lists. */
 export function resetCache() { detailCache.clear(); episodeCache.clear(); namesCache.clear(); }
+
+// Keep raw person IDs separate from encoded movie and TV IDs.
+function people(raw, group) {
+  const map = new Map();
+  const crew = group === 'crew';
+  const rows = raw.credits?.[group] || [];
+  for (const c of rows) {
+    if (!c.name || c.adult) continue;
+    const id = Number.isSafeInteger(c.id) && c.id > 0 ? c.id : null;
+    const key = id || Symbol();
+    const person = map.get(key) || { id, name: c.name, image: img(c.profile_path, 'w185'), va: null, roles: new Set() };
+    const names = crew ? (c.jobs || []).map(j => j.job) : (c.roles || []).map(r => r.character);
+    for (const name of [...names, crew ? c.job || c.department : c.character]) if (name) person.roles.add(name);
+    map.set(key, person);
+  }
+  return [...map.values()].map(({ roles, ...p }) => ({ ...p, role: [...roles].join(' · ') }));
+}
+
+export async function getCredits(id, group, page) {
+  const { raw, type } = await details(id);
+  if (raw.adult) throw fail(404, 'Title not found');
+  const data = type === 'tv' ? await request('/tv/' + raw.id + '/aggregate_credits').catch(() => raw.credits) : raw.credits;
+  const all = people({ credits: data }, group);
+  const pages = Math.max(1, Math.ceil(all.length / 36));
+  const current = Math.min(page, pages);
+  return { people: all.slice((current - 1) * 36, current * 36), total: all.length, page: current, pages };
+}
+
+export async function getPerson(id, summary = false) {
+  if (!/^[1-9]\d{0,9}$/.test(id)) throw fail(404, 'Person not found');
+  const p = await request('/person/' + id, summary ? {} : { append_to_response: 'combined_credits' });
+  if (!p.name || p.adult) throw fail(404, 'Person not found');
+  const profile = { id: p.id, name: p.name, image: img(p.profile_path, 'w342'), bio: p.biography || '',
+    born: p.birthday, died: p.deathday, birthplace: p.place_of_birth, department: p.known_for_department };
+  if (summary) return profile;
+  if (!p.combined_credits) throw fail(502, 'Credits are temporarily unavailable.');
+  const works = new Map();
+  for (const group of ['cast', 'crew']) {
+    for (const c of p.combined_credits[group] || []) {
+      if (!['movie', 'tv'].includes(c.media_type) || c.adult || !c.id) continue;
+      const id = encodeId(c.media_type, c.id);
+      if (!works.has(id)) works.set(id, { id, title: c.title || c.name || 'Untitled', type: c.media_type,
+        year: year(c.release_date || c.first_air_date), cover: img(c.poster_path, 'w342'),
+        votes: Number(c.vote_count) || 0, roles: [] });
+      const w = works.get(id);
+      const category = group === 'cast' ? 'Acting' : c.department || 'Crew';
+      const label = c.character || c.job || category;
+      if (!w.roles.some(r => r.label === label && r.category === category)) w.roles.push({ category, label });
+    }
+  }
+  return { ...profile, works: [...works.values()].sort((a,b) => b.year - a.year || b.votes - a.votes) };
+}

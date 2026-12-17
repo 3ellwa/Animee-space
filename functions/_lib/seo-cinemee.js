@@ -69,6 +69,21 @@ export async function describe(url, env) {
   const parts = url.pathname.split('/').filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const [first, second, third] = parts;
   const image = ORIGIN + '/og.png';
+  if (first === 'person' && second === 'tmdb' && parts.length <= 4) {
+    tmdb.useToken(env);
+    try {
+      const p = await tmdb.getPerson(parts[2], true);
+      const path = '/person/tmdb/' + p.id + '/' + (slugify(p.name) || 'profile');
+      const canonical = ORIGIN + path;
+      if (url.pathname !== path) return { redirect: canonical + url.search };
+      return { status: 200, title: p.name + ' · cinemee', canonical, image: p.image || image,
+        description: clip(p.bio || ('Explore films and TV credits for ' + p.name), 160),
+        ld: [{ '@context': 'https://schema.org', '@type': 'Person', name: p.name, url: canonical }] };
+    } catch (err) {
+      if (err.status === 404) return { status: 404 };
+      return { status: 200, title: 'People · cinemee', robots: 'noindex, follow' };
+    }
+  }
   if (!first) return { status: 200, title: STATIC[''][0], description: DEFAULT_DESC, canonical: ORIGIN + '/', image, imageIsWide: true, ld: [WEBSITE_LD] };
   if (STATIC[first] && !second) {
     const [title, description] = STATIC[first];

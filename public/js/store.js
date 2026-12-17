@@ -10,14 +10,16 @@
 //   m  cached title/cover for display — local only, never uploaded
 
 import { api } from './api.js';
-import { BRAND, IS_MANGEE } from './site.js';
+import { BRAND, IS_CINEMEE, IS_MANGEE } from './site.js';
 
-const PREFIX = 'animee-space:';
+// Legacy unowned records stay in guest storage. Never silently assign them to a login.
+let scope = '';
+const storageKey = key => 'animee-space:' + (['lib', 'dirty', 'history', 'settingsDirty', 'pendingPrefs'].includes(key) ? scope : '') + key;
 const read = (key, fallback) => {
-  try { const raw = localStorage.getItem(PREFIX + key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
+  try { const raw = localStorage.getItem(storageKey(key)); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
 };
 const write = (key, value) => {
-  try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* full or blocked */ }
+  try { localStorage.setItem(storageKey(key), JSON.stringify(value)); } catch { /* full or blocked */ }
 };
 // Change times are compared across devices, so they use the server's clock: each sync response
 // carries the server time and this browser keeps its offset from it.
@@ -60,6 +62,7 @@ const saveLib = () => { write('lib', lib); write('dirty', [...dirty]); };
 // (an import, a backup) never wipes them.
 function metaOf(a) {
   const m = { title: a.title, cover: a.cover, format: a.format, episodes: a.episodes ?? null, year: a.year ?? null, score: a.score ?? null };
+  if (a.seasonMap?.length) m.seasonMap = a.seasonMap;
   const air = a.air || (/^[A-Z_]+$/.test(a.status || '') ? a.status : null);
   if (air) m.air = air;
   if (Array.isArray(a.genres) && a.genres.length) m.genres = a.genres.slice(0, 8);
@@ -78,7 +81,7 @@ function entry(id) {
 }
 function touch(e) {
   e.u = now();
-  if (!e.s && !e.ep && !e.w.length) delete lib[e.a];
+  if (!e.r && !e.s && !e.ep && !e.w.length) delete lib[e.a];
   dirty.add(e.a);
   saveLib();
   sync.schedule();
@@ -193,7 +196,7 @@ export const continueList = () => Object.values(lib)
   .filter((e) => e.ep)
   .sort((x, y) => y.u - x.u)
   .slice(0, 12)
-  .map((e) => ({ animeId: e.a, ep: e.ep, time: e.t, duration: e.d, title: e.m?.title, cover: e.m?.cover, updated: e.u }));
+  .map((e) => ({ animeId: e.a, ep: e.ep, time: e.t, duration: e.d, title: e.m?.title, cover: e.m?.cover, seasonMap: e.m?.seasonMap, updated: e.u }));
 
 // ---------- watched ----------
 export const watchedSet = (id) => new Set(lib[id]?.w || []);
@@ -248,9 +251,12 @@ export function restoreHistory(items) {
   write('history', history);
 }
 /** Forget every saved position and watched tick (list statuses and favourites stay). */
+// A reset starts a new watched-set generation. Keep empty rows as reset markers.
+const nextReset = e => Math.max((e?.r || 0) + 1, Date.now() + clockOffset * 1000);
 export function clearProgress() {
   for (const e of Object.values(lib)) {
     if (!e.ep && !e.w.length) continue;
+    e.r = nextReset(e);
     e.ep = 0; e.t = 0; e.d = 0; e.w = [];
     touch(e);
   }
@@ -293,7 +299,7 @@ export function exportBackup() {
 export function restoreBackup(data, mode = 'add') {
   if (!data || data.app !== BRAND.backup || !Array.isArray(data.library)) throw new Error(`This is not a ${BRAND.title} backup file.`);
   // Clear rather than delete, so a signed-in account also drops the old entries on the next sync.
-  if (mode === 'replace') for (const e of Object.values(lib)) { e.s = 0; e.ep = 0; e.t = 0; e.d = 0; e.u = now(); dirty.add(e.a); }
+  if (mode === 'replace') for (const e of Object.values(lib)) { e.r = nextReset(e); e.w = []; e.s = 0; e.ep = 0; e.t = 0; e.d = 0; e.u = now(); dirty.add(e.a); }
   let restored = 0;
   for (const raw of data.library) {
     const id = String(raw?.a || '');
@@ -302,7 +308,7 @@ export function restoreBackup(data, mode = 'add') {
     // In "add" mode, a show already on the list (or with progress) keeps its newer local copy.
     if (current && mode === 'add' && (current.s || current.ep) && current.u >= (raw.u || 0)) continue;
     lib[id] = {
-      a: id, s: cleanBackupStatus(raw.s), ep: Number(raw.ep) || 0, t: Number(raw.t) || 0, d: Number(raw.d) || 0,
+      a: id, r: current?.r || (mode === 'replace' ? nextReset() : 0), s: cleanBackupStatus(raw.s), ep: Number(raw.ep) || 0, t: Number(raw.t) || 0, d: Number(raw.d) || 0,
       w: Array.isArray(raw.w) ? raw.w.filter((n) => Number.isInteger(n) && n > 0 && n <= 8000) : [],
       u: now(), m: raw.m && typeof raw.m === 'object' ? metaOf(raw.m) : null,
     };
@@ -310,8 +316,15 @@ export function restoreBackup(data, mode = 'add') {
     restored++;
   }
   if (Array.isArray(data.history)) {
+    const seen = new Set();
     history = [...data.history.filter((h) => h && /^\d{1,12}$/.test(String(h.animeId))), ...(mode === 'replace' ? [] : history)]
-      .sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, HISTORY_MAX);
+      .sort((x, y) => (y.at || 0) - (x.at || 0))
+      .filter(h => {
+        const key = h.animeId + ':' + h.ep;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, HISTORY_MAX);
     write('history', history);
   }
   saveLib();
@@ -322,11 +335,14 @@ export function restoreBackup(data, mode = 'add') {
 // ---------- missing titles/posters (e.g. history synced from another device) ----------
 const metaTried = new Set(); // ask Anikoto once per id per page load, even if it has no result
 export async function ensureMeta(ids) {
-  const missing = ids.filter((id) => lib[id] && !lib[id].m?.title && !metaTried.has(id)).slice(0, 10);
+  const owner = scope;
+  const missing = ids.filter(id => lib[id] && (!lib[id].m?.title ||
+    (IS_CINEMEE && String(id).endsWith('2') && !lib[id].m?.seasonMap)) && !metaTried.has(id)).slice(0, 6);
   if (!missing.length) return false;
   missing.forEach((id) => metaTried.add(id));
   try {
     const { results } = await api('/batch?ids=' + missing.join(','));
+    if (owner !== scope) return false;
     let filled = false;
     for (const a of results) if (lib[a.id]) { lib[a.id].m = metaOf(a); filled = true; }
     if (filled) write('lib', lib);
@@ -365,6 +381,7 @@ export const getSettings = () => ({ ...settings });
 export function setSetting(key, value) {
   settings = { ...settings, [key]: value };
   write('settings', settings);
+  write('pendingPrefs', prefsBits());
   write('settingsDirty', true);
   sync.schedule();
 }
@@ -395,7 +412,7 @@ function fromBits(b64) {
   }
   return out;
 }
-const toRow = (e) => ({ a: e.a, s: e.s, ep: e.ep, t: e.t, d: e.d, w: toBits(e.w), u: e.u });
+const toRow = (e) => ({ a: e.a, s: e.s, ep: e.ep, t: e.t, d: e.d, w: toBits(e.w), u: e.u, r: e.r || 0 });
 
 // ---------- sync ----------
 const listeners = new Set();
@@ -412,10 +429,13 @@ function adopt(row) {
   return (e ? `${e.s},${e.ep},${e.t},${e.w.length}` : '') !== before;
 }
 function adoptRow(row, local) {
-  const w = [...new Set([...(local?.w || []), ...fromBits(row.w)])];
-  if (local && local.u > row.u) { local.w = w; return; }
+  const r = row.r || 0;
+  if ((local?.r || 0) > r) return;
+  const sameGeneration = (local?.r || 0) === r;
+  const w = [...new Set([...(sameGeneration && local ? local.w : []), ...fromBits(row.w)])];
+  if (sameGeneration && local && local.u > row.u) { local.w = w; return; }
   if (row.deleted) { delete lib[row.a]; return; }
-  lib[row.a] = { a: row.a, s: row.s, ep: row.ep, t: row.t, d: row.d, w, u: row.u, m: local?.m || null, ...(local?.fb ? { fb: local.fb } : {}), ...(local?.fbk ? { fbk: true } : {}) };
+  lib[row.a] = { a: row.a, r, s: row.s, ep: row.ep, t: row.t, d: row.d, w, u: row.u, m: local?.m || null, ...(local?.fb ? { fb: local.fb } : {}), ...(local?.fbk ? { fbk: true } : {}) };
 }
 
 async function post(path, body, { keepalive = false } = {}) {
@@ -441,6 +461,7 @@ export const sync = {
 
   async push({ keepalive = false } = {}) {
     if (!this.user || this.busy) return;
+    const owner = this.user;
     const ids = [...dirty].slice(0, 200);
     const sendPrefs = read('settingsDirty', false);
     if (!ids.length && !sendPrefs) return;
@@ -451,22 +472,25 @@ export const sync = {
       // second) is neither overwritten by the reply nor dropped from the next upload.
       const stateOf = (id) => (lib[id] ? JSON.stringify(toRow(lib[id])) : 'gone');
       const sent = new Map(rows.map((r) => [r.a, stateOf(r.a)]));
-      const res = await post('/me/sync', { rows, ...(sendPrefs ? { prefs: prefsBits() } : {}) }, { keepalive });
+      const prefs = prefsBits();
+      const res = await post('/me/sync', { owner: owner.id, rows, ...(sendPrefs ? { prefs } : {}) }, { keepalive });
+      if (owner !== this.user) return;
       // only clear what didn't change again while the request was in flight
       const changed = new Set(ids.filter((id) => stateOf(id) !== sent.get(id)));
       ids.forEach((id) => { if (!changed.has(id)) dirty.delete(id); });
       learnClock(res.now);
       res.rows.forEach((row) => { if (!changed.has(String(row.a))) adopt(row); });
-      if (sendPrefs) write('settingsDirty', false);
+      if (sendPrefs && prefs === prefsBits()) write('settingsDirty', false);
       saveLib();
       this.lastSync = Date.now();
       emit({ user: this.user, synced: true });
-      if (dirty.size) this.schedule(2000);
+      if (dirty.size || read('settingsDirty', false)) this.schedule(2000);
     } catch (err) {
+      if (owner !== this.user) return;
       if (err.status === 401) this.signedOut();
       else this.schedule(60000); // offline or server busy: try again later
     } finally {
-      this.busy = false;
+      if (owner === this.user) this.busy = false;
     }
   },
 
@@ -490,10 +514,15 @@ export const sync = {
 
   // full download + merge, used on sign-in, page load and when the tab comes back
   async pull() {
+    const owner = this.user;
+    if (!owner) return;
     const res = await fetch('/api/me/library', { credentials: 'same-origin' });
+    if (owner !== this.user) return;
     if (res.status === 401) return this.signedOut();
     if (!res.ok) return;
     const data = await res.json();
+    if (owner !== this.user) return;
+    if (data.owner != null && data.owner !== owner.id) return this.signedOut();
     learnClock(data.now);
     const server = new Map(data.rows.map((r) => [String(r.a), r]));
     const changed = new Set();
@@ -501,7 +530,8 @@ export const sync = {
       const local = lib[row.a];
       if (local) {
         const serverWatched = new Set(fromBits(row.w));
-        if (local.u > row.u || local.w.some((n) => !serverWatched.has(n))) dirty.add(row.a);
+        if ((local.r || 0) > (row.r || 0) || ((local.r || 0) === (row.r || 0)
+          && (local.u > row.u || local.w.some((n) => !serverWatched.has(n))))) dirty.add(String(row.a));
       }
       if (adopt(row)) changed.add(String(row.a));
     }
@@ -515,7 +545,7 @@ export const sync = {
   },
 
   signedOut() {
-    this.user = null;
+    switchUser(null);
     clearTimeout(this.timer);
     this.timer = null;
     emit({ user: null });
@@ -523,32 +553,46 @@ export const sync = {
 };
 
 // ---------- account ----------
-export async function initAccount() {
+function switchUser(user) {
+  clearTimeout(sync.timer);
+  Object.assign(sync, { user, timer: null, busy: false, pulling: null, lastSync: null });
+  metaTried.clear();
+  scope = user ? 'account:' + user.id + ':' + user.name + ':' : '';
+  lib = read('lib', {});
+  dirty = new Set(read('dirty', []));
+  history = read('history', []);
+  if (read('settingsDirty', false)) applyPrefs(read('pendingPrefs', prefsBits()));
+}
+export async function initAccount(ready = () => {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const r = await fetch('/api/auth/me', { credentials: 'same-origin', signal: controller.signal });
     const d = await r.json();
-    sync.user = d.user || null;
-  } catch { sync.user = null; }
+    if (d.user) switchUser(d.user);
+  } catch { /* offline guest */ }
+  clearTimeout(timer);
+  ready();
   emit({ user: sync.user });
   if (sync.user) await sync.pull().catch(() => {});
   return sync.user;
 }
 export async function register(username, password) {
   const d = await post('/auth/register', { username, password });
-  sync.user = d.user;
+  switchUser(d.user);
   await sync.pull();
   return d.user;
 }
 export async function login(username, password) {
   const d = await post('/auth/login', { username, password });
-  sync.user = d.user;
+  switchUser(d.user);
   await sync.pull();
   return d.user;
 }
 export async function logout({ everywhere = false, clearLocal = false } = {}) {
   await sync.push().catch(() => {});
-  await post(everywhere ? '/auth/logout-all' : '/auth/logout').catch(() => {});
-  if (clearLocal) { lib = {}; dirty = new Set(); saveLib(); }
+  await post(everywhere ? '/auth/logout-all' : '/auth/logout');
+  if (clearLocal) { lib = {}; dirty = new Set(); saveLib(); clearHistory(); }
   sync.signedOut();
 }
 export const currentUser = () => sync.user;
@@ -558,7 +602,7 @@ export const currentUser = () => sync.user;
 document.addEventListener('visibilitychange', () => {
   if (!sync.user) return;
   if (document.visibilityState === 'hidden') {
-    if (!dirty.size) return;
+    if (!dirty.size && !read('settingsDirty', false)) return;
     clearTimeout(sync.timer);
     sync.timer = null;
     sync.push({ keepalive: true });
@@ -566,4 +610,4 @@ document.addEventListener('visibilitychange', () => {
     sync.freshen();
   }
 });
-window.addEventListener('pagehide', () => { if (sync.user && dirty.size) sync.push({ keepalive: true }); });
+window.addEventListener('pagehide', () => { if (sync.user && (dirty.size || read('settingsDirty', false))) sync.push({ keepalive: true }); });

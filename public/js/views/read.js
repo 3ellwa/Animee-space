@@ -73,19 +73,30 @@ export async function viewRead(id, query, alive) {
 
   // Your place: the chapter and the page (shown as "page N" in Continue reading).
   let saveTimer = 0;
+  let pending = null;
+  let requestId = 0;
+  function commitSpot() {
+    clearTimeout(saveTimer);
+    if (!pending) return;
+    const spot = pending;
+    pending = null;
+    store.saveProgress(spot);
+    if (spot.time >= spot.duration - 1) store.markWatched(spot.animeId, spot.ep);
+  }
   function saveSpot() {
+    if (!pages.length) return;
     // "Now playing" for Discord presence (see nowplaying.js): the chapter and page.
     setNowPlaying({ kind: 'reading', title: T(a), episode: current.label, episodeTitle: current.title && !/^Chapter /.test(current.title) ? current.title : '', number: current.number, time: pages.length ? page + 1 : null, duration: pages.length || null, cover: a.cover, url: animeHref(a) });
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      store.saveProgress({ animeId: a.id, ep: current.number, time: page, duration: pages.length, title: a.title, cover: a.cover });
-      if (pages.length && page >= pages.length - 1 && !store.watchedSet(a.id).has(current.number)) store.markWatched(a.id, current.number);
-    }, 600);
+    pending = { animeId: a.id, ep: current.number, time: page, duration: pages.length, title: a.title, cover: a.cover };
+    saveTimer = setTimeout(commitSpot, 600);
   }
 
   // ---------- drawing ----------
   let observer = null;
   function draw(startPage = 0) {
+    if (!pages.length) return;
+    const generation = requestId;
     observer?.disconnect();
     const box = $('rd-pages');
     box.className = `rd-pages ${mode}`;
@@ -93,10 +104,10 @@ export async function viewRead(id, query, alive) {
       box.innerHTML = pages.map((src, i) => `<img src="${src}" alt="Page ${i + 1}" data-i="${i}" ${i < 3 ? '' : 'loading="lazy"'} decoding="async">`).join('');
       // The page in the middle of the screen is "the page you're on".
       observer = new IntersectionObserver((entries) => {
-        for (const e of entries) if (e.isIntersecting) { page = Number(e.target.dataset.i); saveSpot(); }
+        for (const e of entries) if (alive() && generation === requestId && e.target.isConnected && e.isIntersecting) { page = Number(e.target.dataset.i); saveSpot(); }
       }, { rootMargin: '-45% 0px -45% 0px' });
       box.querySelectorAll('img').forEach((img) => observer.observe(img));
-      if (startPage > 0) requestAnimationFrame(() => box.querySelector(`img[data-i="${startPage}"]`)?.scrollIntoView({ block: 'start' }));
+      if (startPage > 0) requestAnimationFrame(() => alive() && generation === requestId && box.querySelector(`img[data-i="${startPage}"]`)?.scrollIntoView({ block: 'start' }));
       else window.scrollTo({ top: $('reader').offsetTop - 70 });
     } else {
       page = Math.min(Math.max(0, startPage), pages.length - 1);
@@ -108,7 +119,7 @@ export async function viewRead(id, query, alive) {
       box.querySelector('.rd-tap-r').onclick = () => turn(1);
       showPage();
     }
-    box.querySelectorAll('img').forEach((img) => { img.onerror = () => pageFailed(); });
+    box.querySelectorAll('img').forEach((img) => { img.onerror = () => { if (alive() && generation === requestId && img.isConnected) pageFailed(); }; });
     $('rd-end').hidden = false;
     const next = chapters[chapters.indexOf(current) + 1];
     $('rd-end').innerHTML = next
@@ -128,6 +139,7 @@ export async function viewRead(id, query, alive) {
     saveSpot();
   }
   function turn(step) {
+    if (!pages.length) return;
     const n = page + step;
     if (n < 0) { const prev = chapters[chapters.indexOf(current) - 1]; if (prev) openChapter(prev, { atEnd: true }); return; }
     if (n >= pages.length) { const next = chapters[chapters.indexOf(current) + 1]; if (next) openChapter(next); else toastNote('That’s the latest chapter here.'); return; }
@@ -139,23 +151,29 @@ export async function viewRead(id, query, alive) {
   // ---------- loading a chapter ----------
   async function loadPages() {
     const d = await api(`/episode/${encodeURIComponent(`${a.id}:${current.number}`)}/pages?lang=${encodeURIComponent(lang)}&quality=${quality}`, { fresh: retried });
-    return d.pages || [];
+    if (!d.pages?.length) throw new Error('No pages available.');
+    return d.pages;
   }
   async function openChapter(ch, { atEnd = false, startPage = 0 } = {}) {
+    commitSpot();
+    observer?.disconnect();
+    const ticket = ++requestId;
+    pages = [];
     current = ch;
     retried = false;
     label();
     $('rd-pages').innerHTML = loader();
     $('rd-end').hidden = true;
     try {
-      pages = await loadPages();
+      const result = await loadPages();
+      if (!alive() || ticket !== requestId) return;
+      pages = result;
     } catch (err) {
-      if (!alive()) return;
+      if (!alive() || ticket !== requestId) return;
       $('rd-pages').innerHTML = `<div class="empty"><p>Couldn't load this chapter: ${esc(err.message)}</p><button class="btn" type="button" id="rd-retry">Try again</button></div>`;
       $('rd-retry').onclick = () => openChapter(ch, { atEnd, startPage });
       return;
     }
-    if (!alive() || current !== ch) return;
     page = atEnd ? pages.length - 1 : Math.min(startPage, pages.length - 1);
     draw(page);
     store.addHistory({ animeId: a.id, ep: ch.number, title: a.title, cover: a.cover });
@@ -165,7 +183,22 @@ export async function viewRead(id, query, alive) {
   async function pageFailed() {
     if (retried) return;
     retried = true; // the page server address expired: ask for fresh addresses, keep your place
-    try { pages = await loadPages(); draw(page); } catch { /* leave the broken image */ }
+    await refreshPages();
+  }
+  async function refreshPages() {
+    const ticket = ++requestId;
+    try {
+      const result = await loadPages();
+      if (!alive() || ticket !== requestId) return;
+      pages = result;
+      page = Math.min(page, pages.length - 1);
+      draw(page);
+    } catch (err) {
+      if (alive() && ticket === requestId) {
+        draw(page);
+        toastNote(esc(err.message));
+      }
+    }
   }
 
   // ---------- controls ----------
@@ -179,11 +212,12 @@ export async function viewRead(id, query, alive) {
     draw(page);
   };
   $('rd-quality').onclick = async () => {
+    if (!pages.length) return;
     quality = quality === 'data-saver' ? 'data' : 'data-saver';
     store.setSetting('mangaQuality', quality);
     label();
     retried = false;
-    try { pages = await loadPages(); draw(page); } catch (err) { toastNote(esc(err.message)); }
+    await refreshPages();
   };
   const onKey = (e) => {
     if (e.target.matches?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -193,7 +227,9 @@ export async function viewRead(id, query, alive) {
     else if (e.key === 'p' || e.key === 'P') $('rd-prev').click();
   };
   document.addEventListener('keydown', onKey);
-  onCleanup(() => { clearNowPlaying(); document.removeEventListener('keydown', onKey); observer?.disconnect(); clearTimeout(saveTimer); store.sync.flush(); });
+  const leaving = () => { commitSpot(); store.sync.push({ keepalive: true }); };
+  window.addEventListener('pagehide', leaving);
+  onCleanup(() => { window.removeEventListener('pagehide', leaving); clearNowPlaying(); document.removeEventListener('keydown', onKey); observer?.disconnect(); commitSpot(); store.sync.flush(); });
 
   // Start where you stopped (same chapter: same page).
   openChapter(current, { startPage: prog && prog.ep === current.number ? prog.time || 0 : 0 });

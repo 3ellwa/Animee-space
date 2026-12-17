@@ -13,9 +13,7 @@ export function api(path, { fresh = false } = {}) {
     if (!r.ok) throw Object.assign(new Error(data.error || `Request failed (${r.status})`), { status: r.status });
     return data;
   });
-  if (!fresh) {
-    memo.set(path, p);
-    p.catch(() => memo.delete(path));
-  }
+  memo.set(path, p);
+  p.catch(() => { if (memo.get(path) === p) memo.delete(path); });
   return p;
 }

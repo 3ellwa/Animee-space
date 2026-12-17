@@ -36,6 +36,7 @@ export function viewAccountPage(query) {
           <button class="btn" id="logout">Sign out</button>
           <button class="btn" id="logout-all">Sign out everywhere</button>
         </div>
+        <p id="logout-error" role="alert" hidden></p>
         <details class="danger-zone">
           <summary class="card-meta">Delete my account</summary>
           <p class="card-meta">This deletes your account on all our sites (animee, cinemee and mangee) and the lists, progress and settings saved with it on our server. It can't be undone. What's saved in this browser stays until you clear it.</p>
@@ -123,8 +124,14 @@ export function viewAccountPage(query) {
       route();
     };
     const out = (everywhere) => async () => {
-      await store.logout({ everywhere, clearLocal: document.getElementById('clear-local').checked });
-      go('/');
+      const error = document.getElementById('logout-error');
+      try {
+        await store.logout({ everywhere, clearLocal: document.getElementById('clear-local').checked });
+        go('/');
+      } catch {
+        error.textContent = 'Sign-out was not confirmed. Check your connection and try again.';
+        error.hidden = false;
+      }
     };
     document.getElementById('logout').onclick = out(false);
     document.getElementById('logout-all').onclick = out(true);
@@ -150,12 +157,13 @@ export function viewAccountPage(query) {
         <a class="tab${mode === 'login' ? ' on' : ''}" href="/account">Sign in</a>
         <a class="tab${mode === 'register' ? ' on' : ''}" href="/account?mode=register">Create account</a>
       </div>
+      <p class="card-meta">Guest lists stay separate. To transfer yours, download a backup in Settings before signing in, then restore it after signing in.</p>
       <form id="auth-form" class="auth-form">
         <label>Username<input class="input" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+"></label>
         <label>Password<input class="input" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required minlength="8" maxlength="128"></label>
         <div class="auth-err" id="auth-err" hidden></div>
         <button class="btn primary" type="submit">${mode === 'login' ? 'Sign in' : 'Create account'}</button>
-        <p class="card-meta">${mode === 'login' ? 'No account yet? <a href="/account?mode=register" style="color:var(--accent)">Create one</a>' : 'No email needed, and one account works on animee, cinemee and mangee. Anything you already watched in this browser gets added to your account.'}</p>
+        <p class="card-meta">${mode === 'login' ? 'No account yet? <a href="/account?mode=register" style="color:var(--accent)">Create one</a>' : 'No email needed, and one account works on animee, cinemee and mangee.'}</p>
       </form>
     </div>`;
 

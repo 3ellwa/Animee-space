@@ -30,7 +30,7 @@ const json = (data, status = 200, ttl = 0) => new Response(JSON.stringify(data),
 async function cached(ctx, ttl, fn) {
   const cache = globalThis.caches?.default;
   const url = new URL(ctx.request.url);
-  url.searchParams.set('__cachev', '15');
+  url.searchParams.set('__cachev', ctx.env?.SITE === 'cinemee' ? '16' : '15');
   const key = new Request(url.toString(), { method: 'GET' });
   if (cache) {
     const hit = await cache.match(key).catch(() => null);
@@ -174,6 +174,12 @@ export async function onRequest(ctx) {
     if (a === 'anime' && b && c === 'available') return await cached(ctx, 1800, async () =>
       availability.getEpisodeAvailability(validId(b), url.searchParams.get('ep')));
     if (a === 'anime' && b && c === 'seasons') return await cached(ctx, 86400, async () => cat.getSeasons(validId(b)));
+    if (cinemee && a === 'person' && b && !c) return await cached(ctx, 3600, () => tmdb.getPerson(b));
+    if (cinemee && a === 'anime' && b && c === 'credits') {
+      const group = url.searchParams.get('group') === 'crew' ? 'crew' : 'cast';
+      const page = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
+      return await cached(ctx, 3600, () => tmdb.getCredits(validId(b), group, page));
+    }
     if (a === 'anime' && b && c === 'extras') return await cached(ctx, 3600, async () => cat.getExtras(validId(b)));
     if (a === 'anime' && b && !c) return await cached(ctx, 3600, async () => cat.getAnimeWithCount(validId(b)));
     // mangee: ?lang=en | ar | en,ar picks the chapter languages.

@@ -84,6 +84,7 @@ function cleanRow(r) {
   const w = typeof r.w === 'string' && r.w.length <= MAX_BITSET_CHARS && /^[A-Za-z0-9+/]*={0,2}$/.test(r.w) ? r.w : null;
   return {
     a,
+    r: int(r.r, 0, (now() + 60) * 1000),
     s: cleanStatus(r.s),
     ep: int(r.ep, 0, 100000),
     t: int(r.t, 0, 86400),
@@ -93,14 +94,15 @@ function cleanRow(r) {
   };
 }
 
-// Newest change wins for status/progress; watched episodes are always combined
-function merge(existing, incoming) {
-  if (!existing) return incoming;
+// Union watched bits only within one generation. A reset supersedes stale devices.
+export function merge(existing, incoming) {
+  if (!existing || incoming.r > existing.r) return incoming;
+  if (incoming.r < existing.r) return existing;
   const newer = incoming.u >= existing.u ? incoming : existing;
-  return { a: existing.a, s: newer.s, ep: newer.ep, t: newer.t, d: newer.d, w: bitsOr(existing.w, incoming.w), u: Math.max(existing.u, incoming.u) };
+  return { a: existing.a, r: existing.r, s: newer.s, ep: newer.ep, t: newer.t, d: newer.d, w: bitsOr(existing.w, incoming.w), u: Math.max(existing.u, incoming.u) };
 }
-const isEmpty = (r) => !r.s && !r.ep && !r.w;
-const same = (x, y) => x && y && x.s === y.s && x.ep === y.ep && x.t === y.t && x.d === y.d && (x.w || null) === (y.w || null) && x.u === y.u;
+const isEmpty = (r) => !r.r && !r.s && !r.ep && !r.w;
+const same = (x, y) => x && y && x.r === y.r && x.s === y.s && x.ep === y.ep && x.t === y.t && x.d === y.d && (x.w || null) === (y.w || null) && x.u === y.u;
 
 // ---------- rate limits ----------
 // Workers' rate limiting bindings (wrangler.toml [[ratelimits]]): counters live at the edge,
@@ -155,13 +157,14 @@ async function login(request, env) {
 }
 
 async function pull(env, user) {
-  const { results } = await env.DB.prepare('SELECT anime_id AS a, s, ep, t, d, w, u FROM library WHERE user_id = ?')
+  const { results } = await env.DB.prepare('SELECT anime_id AS a, s, ep, t, d, w, u, r FROM library WHERE user_id = ?')
     .bind(user.id).all();
-  return { rows: results.map(r => ({ ...r, a: String(r.a) })), prefs: user.prefs, now: now() };
+  return { owner: user.id, rows: results.map(r => ({ ...r, a: String(r.a) })), prefs: user.prefs, now: now() };
 }
 
 async function push(request, env, user) {
   const body = await readBody(request);
+  if (body.owner != null && body.owner !== user.id) throw fail(401, 'Account changed');
   const incoming = (Array.isArray(body.rows) ? body.rows : []).slice(0, MAX_ROWS_PER_PUSH).map(cleanRow).filter(Boolean);
   const stmts = [];
 
@@ -178,7 +181,7 @@ async function push(request, env, user) {
   for (let i = 0; i < ids.length; i += 90) {
     const chunk = ids.slice(i, i + 90);
     const { results } = await env.DB.prepare(
-      `SELECT anime_id AS a, s, ep, t, d, w, u FROM library WHERE user_id = ? AND anime_id IN (${chunk.map(() => '?').join(',')})`,
+      `SELECT anime_id AS a, s, ep, t, d, w, u, r FROM library WHERE user_id = ? AND anime_id IN (${chunk.map(() => '?').join(',')})`,
     ).bind(user.id, ...chunk).all();
     for (const r of results) existing.set(String(r.a), { ...r, a: String(r.a) });
   }
@@ -199,15 +202,16 @@ async function push(request, env, user) {
   for (const [a, row] of merged) {
     const before = existing.get(a);
     if (isEmpty(row)) {
-      if (before) stmts.push(env.DB.prepare('DELETE FROM library WHERE user_id = ? AND anime_id = ?').bind(user.id, a));
+      if (before) stmts.push(env.DB.prepare('DELETE FROM library WHERE user_id = ? AND anime_id = ? AND r = 0').bind(user.id, a));
       out.push({ ...row, deleted: true });
       continue;
     }
     if (!same(before, row)) {
       stmts.push(env.DB.prepare(
-        `INSERT INTO library (user_id, anime_id, s, ep, t, d, w, u) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, anime_id) DO UPDATE SET s = excluded.s, ep = excluded.ep, t = excluded.t, d = excluded.d, w = excluded.w, u = excluded.u`,
-      ).bind(user.id, a, row.s, row.ep, row.t, row.d, row.w, row.u));
+        `INSERT INTO library (user_id, anime_id, s, ep, t, d, w, u, r) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, anime_id) DO UPDATE SET s = excluded.s, ep = excluded.ep, t = excluded.t, d = excluded.d, w = excluded.w, u = excluded.u, r = excluded.r
+         WHERE excluded.r >= library.r`,
+      ).bind(user.id, a, row.s, row.ep, row.t, row.d, row.w, row.u, row.r));
     }
     out.push(row);
   }
