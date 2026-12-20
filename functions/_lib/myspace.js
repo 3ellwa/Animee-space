@@ -4,9 +4,9 @@
 //   /latest.json   newest release: { version, size, url, published }
 //   /download      straight to the newest installer on GitHub
 //
-// Releases live on GitHub (3ellwa/Animee-space); the answer is kept at the edge 10 minutes.
+// Releases live on GitHub (Endermost/Animee-space); the answer is kept at the edge 10 minutes.
 
-export const REPO = '3ellwa/Animee-space';
+export const REPO = 'Endermost/Animee-space';
 export const INSTALLER = 'MySpaceApp-win-Setup.exe';
 const releaseUrl = version => `https://github.com/${REPO}/releases/download/app-v${version}/${INSTALLER}`;
 // Always keep a working, verified installer when GitHub's shared API quota runs out.

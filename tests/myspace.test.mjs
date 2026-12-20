@@ -4,7 +4,7 @@ import { pickRelease, handleMy } from '../functions/_lib/myspace.js';
 import { siteOf } from '../functions/_lib/site.js';
 
 test('MySpace selects the native channel and refuses drafts, other hosts and Electron releases', () => {
-  const url = 'https://github.com/3ellwa/Animee-space/releases/download/app-v2.1.0/MySpaceApp-win-Setup.exe';
+  const url = 'https://github.com/Endermost/Animee-space/releases/download/app-v2.1.0/MySpaceApp-win-Setup.exe';
   const file = { name: 'MySpaceApp-win-Setup.exe', size: 123, browser_download_url: url };
   const release = { tag_name: 'app-v2.1.0', prerelease: true, assets: [file] };
   const old = { tag_name: 'v1.0.0', assets: [{ name: 'my-space-setup.exe' }] };
@@ -23,7 +23,7 @@ test('a GitHub outage still gives Windows users a direct installer', async t => 
   };
   const info = await (await ask('/latest.json')).json();
   assert.equal(info.version, '2.1.0');
-  assert.equal(info.url, 'https://github.com/3ellwa/Animee-space/releases/download/app-v2.1.0/MySpaceApp-win-Setup.exe');
+  assert.equal(info.url, 'https://github.com/Endermost/Animee-space/releases/download/app-v2.1.0/MySpaceApp-win-Setup.exe');
   const download = await ask('/download');
   assert.equal(download.status, 302);
   assert.equal(download.headers.get('location'), info.url);

@@ -14,7 +14,7 @@ animee, cinemee and mangee in one Windows app. Download page: https://my.animee.
 - **Links to other websites** open in your normal browser; pop-ups and redirects from
   players are refused.
 - **Updates itself** (`updates.js`, electron-updater): checks GitHub releases of
-  3ellwa/Animee-space at start and every 6 h.
+  Endermost/Animee-space at start and every 6 h.
 
 ## Run from source
 

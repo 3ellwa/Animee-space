@@ -1,4 +1,4 @@
-// The app updates itself from GitHub releases (3ellwa/Animee-space, see "publish" in
+// The app updates itself from GitHub releases (Endermost/Animee-space, see "publish" in
 // package.json): it checks at start and every 6 hours, downloads in the background, and
 // installs when you close the app (or right away if you say so).
 //

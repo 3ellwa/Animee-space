@@ -60,7 +60,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "3ellwa",
+        "owner": "Endermost",
         "repo": "Animee-space",
         "releaseType": "release"
       }

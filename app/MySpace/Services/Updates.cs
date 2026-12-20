@@ -6,7 +6,7 @@ namespace MySpace.Services;
 
 /// <summary>
 /// Updates for the installed app (Velopack). The feed is the GitHub releases of
-/// 3ellwa/Animee-space marked pre-release, so the old Electron app (which only reads the release
+/// Endermost/Animee-space marked pre-release, so the old Electron app (which only reads the release
 /// GitHub calls "latest") never sees them. Checked at start and every 6 hours; a new version
 /// downloads in the background and installs when the app quits, or at once with "Restart now".
 /// Running from a build folder (not installed) there's nothing to update.
@@ -14,7 +14,7 @@ namespace MySpace.Services;
 public sealed class Updates : IDisposable
 {
     /// <summary>The one place the feed is named.</summary>
-    public const string Repository = "https://github.com/3ellwa/Animee-space";
+    public const string Repository = "https://github.com/Endermost/Animee-space";
 
     /// <summary>For testing an update from a local folder of packs (pack.ps1 output) instead of GitHub.</summary>
     private const string LocalFeedVariable = "MYSPACE_UPDATE_FEED";

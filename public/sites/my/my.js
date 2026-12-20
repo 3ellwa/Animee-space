@@ -15,7 +15,7 @@ try {
     if (/^\d+\.\d+\.\d+$/.test(version)) {
       const mb = size ? ' · ' + Math.round(size / 1048576) + ' MB' : '';
       document.querySelector('#dl-meta').textContent = 'Free · v' + version + mb + ' · Windows 10/11 x64';
-      document.querySelector('#release').href = 'https://github.com/3ellwa/Animee-space/releases/tag/app-v' + version;
+      document.querySelector('#release').href = 'https://github.com/Endermost/Animee-space/releases/tag/app-v' + version;
     }
   }
 } catch { /* Keep the platform label and direct link. */ }

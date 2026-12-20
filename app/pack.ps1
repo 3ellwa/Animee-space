@@ -3,8 +3,8 @@
 #   cd app; .\pack.ps1                 # -> app\releases\ (Setup.exe, full/delta packages, releases.win.json)
 #   .\pack.ps1 -Version 2.0.1          # a different version than the project's <Version>
 #
-# Publishing (needs a GitHub token with access to 3ellwa/Animee-space):
-#   dotnet vpk upload github --outputDir releases --repoUrl https://github.com/3ellwa/Animee-space `
+# Publishing (needs a GitHub token with access to Endermost/Animee-space):
+#   dotnet vpk upload github --outputDir releases --repoUrl https://github.com/Endermost/Animee-space `
 #     --token (gh auth token) --pre --tag "app-v<version>" --releaseName "my space <version> (Windows app)" --publish
 # Releases go out as pre-releases: the old Electron app only reads the release GitHub marks
 # "latest" (its latest.yml), so it is untouched; the new app reads pre-releases (Services/Updates.cs).

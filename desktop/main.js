@@ -4,7 +4,7 @@
 // - Discord presence built in: the pages publish what's playing in #now-playing
 //   (public/js/nowplaying.js); preload.js reads it, discord.js shows it.
 // - Ads and trackers blocked with Ghostery's engine (EasyList-style lists, like Brave).
-// - Updates itself from GitHub releases (3ellwa/Animee-space).
+// - Updates itself from GitHub releases (Endermost/Animee-space).
 //
 // MYSPACE_URL=http://localhost:8787 npm start  runs it against a local `npm run dev`.
 
