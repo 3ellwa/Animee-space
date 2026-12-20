@@ -47,7 +47,7 @@ database, so accounts, lists, reports, requests and pop-up subscriptions never m
 front-end code; `public/js/site.js` exposes `IS_CINEMEE` / `BRAND` and the wording, options and features
 switch on that.
 
-- Repo: GitHub `3ellwa/Animee-space`, branch `main`.
+- Repo: GitHub `Endermost/Animee-space`, branch `main`.
 - **Deploy = push to `main`.** Cloudflare Workers Builds builds and deploys in about a minute. Don't use
   `wrangler deploy` by hand.
 - Both custom domains are attached to the Worker `animee-space` (Cloudflare → Workers → animee-space →

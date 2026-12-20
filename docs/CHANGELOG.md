@@ -1,3 +1,7 @@
+## December 20, 2026 — Repository transfer
+
+- Windows and Electron release links now use Endermost/Animee-space. Rotate the Windows metadata cache so previously cached owner links expire independently. No database changes.
+
 ## December 20, 2026 — MySpace for Windows
 
 - Rebrand my.animee.space with a real Windows preview, installation and update instructions.
