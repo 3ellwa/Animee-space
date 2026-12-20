@@ -3,14 +3,30 @@ import assert from 'node:assert/strict';
 import { pickRelease, handleMy } from '../functions/_lib/myspace.js';
 import { siteOf } from '../functions/_lib/site.js';
 
-test('my.animee.space finds the installer in the newest GitHub release', () => {
-  const r = pickRelease({ tag_name: 'v1.2.0', published_at: '2026-11-22T10:00:00Z', assets: [
-    { name: 'latest.yml', size: 300, browser_download_url: 'https://github.com/x/latest.yml' },
-    { name: 'my-space-setup.exe', size: 122661805, browser_download_url: 'https://github.com/3ellwa/Animee-space/releases/download/v1.2.0/my-space-setup.exe' },
-  ] });
-  assert.deepEqual(r, { version: '1.2.0', size: 122661805, url: 'https://github.com/3ellwa/Animee-space/releases/download/v1.2.0/my-space-setup.exe', published: '2026-11-22T10:00:00Z' });
-  assert.deepEqual(pickRelease({ tag_name: 'v0.1', assets: [] }), { version: null });
-  assert.deepEqual(pickRelease(null), { version: null });
+test('MySpace selects the native channel and refuses drafts, other hosts and Electron releases', () => {
+  const url = 'https://github.com/3ellwa/Animee-space/releases/download/app-v2.1.0/MySpaceApp-win-Setup.exe';
+  const file = { name: 'MySpaceApp-win-Setup.exe', size: 123, browser_download_url: url };
+  const release = { tag_name: 'app-v2.1.0', prerelease: true, assets: [file] };
+  const old = { tag_name: 'v1.0.0', assets: [{ name: 'my-space-setup.exe' }] };
+  assert.deepEqual(pickRelease([old, release]), { version: '2.1.0', size: 123, url, published: null });
+  for (const bad of [old, null, { ...release, draft: true }, { ...release, tag_name: 'app-v2.1.0-beta' },
+    { ...release, assets: [{ ...file, browser_download_url: 'https://example.org/a.exe' }] }]) {
+    assert.deepEqual(pickRelease(bad), { version: null });
+  }
+});
+
+test('a GitHub outage still gives Windows users a direct installer', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 403 }));
+  const ask = path => {
+    const req = new Request('https://my.animee.space' + path);
+    return handleMy(req, new URL(req.url), {}, () => null);
+  };
+  const info = await (await ask('/latest.json')).json();
+  assert.equal(info.version, '2.1.0');
+  assert.equal(info.url, 'https://github.com/3ellwa/Animee-space/releases/download/app-v2.1.0/MySpaceApp-win-Setup.exe');
+  const download = await ask('/download');
+  assert.equal(download.status, 302);
+  assert.equal(download.headers.get('location'), info.url);
 });
 
 test('my.animee.space serves only its own page, never the sites\' private folders', async () => {

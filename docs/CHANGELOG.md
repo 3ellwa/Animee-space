@@ -1,3 +1,8 @@
+## December 20, 2026 — MySpace for Windows
+
+- Rebrand my.animee.space with a real Windows preview, installation and update instructions.
+- Serve the native MySpace installer and fall back to the verified 2.1.0 download if GitHub metadata is unavailable. Keep the legacy Electron update channel separate.
+
 ## December 18, 2026 — Animee
 
 - Include R+ in search, browsing and title pages. Keep Rx and excluded genres blocked.

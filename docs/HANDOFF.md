@@ -1,4 +1,6 @@
-# Handoff: animee + cinemee + mangee (December 18, 2026)
+# Handoff: animee + cinemee + mangee (December 20, 2026)
+
+MySpace for Windows uses public app-vX.Y.Z releases with MySpaceApp-win-Setup.exe and Velopack metadata. Keep these marked as prereleases to protect the Electron latest.yml feed. Source is maintained separately. After checking each release, refresh the installer fallback and edge cache key in functions/_lib/myspace.js and the static release link on my.animee.space. No migration or API shape change.
 
 Animee applies rating and genre exclusions locally because both Tenrai SFW modes hide R+. Test with MAL 42310. No database changes.
 

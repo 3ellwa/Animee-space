@@ -1,15 +1,21 @@
-// Fills in the newest version and its size, or says it's coming if nothing is released yet.
-const btn = document.getElementById('dl');
-const meta = document.getElementById('dl-meta');
+const reveal = () => {
+  if (location.hash === '#updates') document.querySelector('#updates').open = true;
+};
+reveal();
+window.addEventListener('hashchange', reveal);
+for (const link of document.querySelectorAll('a[href="#updates"]')) {
+  link.addEventListener('click', () => { document.querySelector('#updates').open = true; });
+}
+
+// The installer link works without JavaScript. Metadata only enhances its label.
 try {
   const res = await fetch('/latest.json');
-  const r = res.ok ? await res.json() : null;
-  if (r?.version) {
-    const mb = r.size ? ` · ${Math.round(r.size / 1048576)} MB` : '';
-    meta.textContent = `Version ${r.version}${mb} · Windows 10 and 11 · 64-bit · free`;
-  } else {
-    btn.textContent = 'Coming very soon';
-    btn.setAttribute('aria-disabled', 'true');
-    meta.textContent = 'The first version is on its way.';
+  if (res.ok) {
+    const { version, size } = await res.json();
+    if (/^\d+\.\d+\.\d+$/.test(version)) {
+      const mb = size ? ' · ' + Math.round(size / 1048576) + ' MB' : '';
+      document.querySelector('#dl-meta').textContent = 'Free · v' + version + mb + ' · Windows 10/11 x64';
+      document.querySelector('#release').href = 'https://github.com/3ellwa/Animee-space/releases/tag/app-v' + version;
+    }
   }
-} catch { /* keep the plain button: /download still works */ }
+} catch { /* Keep the platform label and direct link. */ }

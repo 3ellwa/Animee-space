@@ -3,72 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>my space · animee, cinemee and mangee in one app</title>
-  <meta name="description" content="my space is the desktop app for animee, cinemee and mangee: anime, movies, TV and manga in one window, with Discord presence, a built-in ad blocker and automatic updates. Free for Windows.">
+  <title>MySpace for Windows · Anime, movies, TV and manga</title>
+  <meta name="description" content="Watch anime, movies and TV, read manga and keep your place across animee, cinemee and mangee. Download MySpace for Windows 10 and 11.">
   <link rel="canonical" href="https://my.animee.space/">
-  <meta property="og:title" content="my space">
-  <meta property="og:description" content="animee, cinemee and mangee in one app. Shows what you watch on Discord, blocks ads, updates itself.">
+  <meta property="og:title" content="MySpace for Windows">
+  <meta property="og:description" content="One Windows app for animee, cinemee and mangee. Free to download.">
   <meta property="og:image" content="https://my.animee.space/og.png">
   <meta property="og:url" content="https://my.animee.space/">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#08090a">
-  <link rel="icon" type="image/png" href="/icons/icon-192.png">
-  <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="/icons/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/my.css">
   <script type="module" src="/my.js"></script>
 </head>
 <body>
-  <main class="wrap">
-    <header class="top">
-      <a class="mark" href="/" aria-label="my space"><img src="/icons/icon-192.png" alt="" width="40" height="40"><span>my space</span></a>
-      <nav class="sites" aria-label="The sites">
-        <a class="s-animee" href="https://animee.space/">animee</a>
-        <a class="s-cinemee" href="https://cinemee.animee.space/">cinemee</a>
-        <a class="s-mangee" href="https://mangee.animee.space/">mangee</a>
-      </nav>
-    </header>
-
-    <section class="hero">
-      <img class="hero-icon" src="/icons/icon-512.png" alt="" width="148" height="148">
-      <h1>my space<span class="dot">.</span></h1>
-      <p class="lede">Anime, movies, TV and manga in one app.<br><b class="c-animee">animee</b>, <b class="c-cinemee">cinemee</b> and <b class="c-mangee">mangee</b>, one window, one account.</p>
-      <div class="cta">
-        <a class="btn" id="dl" href="/download">Download for Windows</a>
-        <p class="meta" id="dl-meta">Windows 10 and 11 · 64-bit · free</p>
+  <header class="wrap">
+    <a class="brand" href="/"><img src="/icons/mark.svg" width="34" height="34" alt="">MySpace</a>
+    <nav aria-label="Page"><a href="#features">Features</a><a href="#install">Install</a><a href="#updates">Updates</a></nav>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="intro">
+        <p class="eyebrow"><span class="windows" aria-hidden="true"></span> For Windows</p>
+        <h1>MySpace</h1>
+        <p class="lede">Watch anime, movies and TV. Read manga. Pick up where you left off, all in one Windows app.</p>
+        <a class="download" id="dl" href="/download">
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          Download for Windows
+        </a>
+        <p class="meta" id="dl-meta">Free · Windows 10 or 11 · x64</p>
+        <a class="help" href="#updates">Already using the old app?</a>
+      </div>
+      <a class="preview" href="/og.png" aria-label="View the MySpace home screen at full size">
+        <img src="/og.png" width="1440" height="940" fetchpriority="high" alt="The MySpace home screen showing The Apothecary Diaries and a row of seasonal anime">
+      </a>
+    </section>
+    <section class="features wrap" id="features" aria-label="Features">
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/></svg>
+        <h2>Watch your way</h2>
+        <p>Choose a server, load your own subtitles and adjust their timing. Skip intros and outros where available.</p>
+      </article>
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v16M8 4v16m4-16v16m3-15 5 14"/></svg>
+        <h2>One library</h2>
+        <p>Search all three catalogues. Sign in with your existing account to sync your lists and progress across devices.</p>
+      </article>
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 3v12m-5-5 5 5 5-5"/></svg>
+        <h2>Take it offline</h2>
+        <p>Save supported anime episodes and manga chapters to your PC. Find them in Downloads when you’re offline.</p>
+      </article>
+    </section>
+    <section class="guide wrap" id="install">
+      <div><p class="eyebrow">Getting started</p><h2>Install MySpace</h2></div>
+      <div class="answers">
+        <details open>
+          <summary>How do I install it?</summary>
+          <p>On a Windows 10 or 11 x64 PC, <a href="/download">download the installer</a> and open <strong>MySpaceApp-win-Setup.exe</strong>. Launch MySpace from Start. You don’t need to install .NET separately.</p>
+          <p>The installer is unsigned, so Windows may show an unknown publisher warning. Check the source and compare the SHA-256 checksum on the <a id="release" href="https://github.com/3ellwa/Animee-space/releases/tag/app-v2.1.0">release page</a> before running it.</p>
+        </details>
+        <details id="updates">
+          <summary>Will my old app update automatically?</summary>
+          <p>Using version 1? Install MySpace 2 separately. Sign in and check your lists before removing the old app. If your list is only on this PC, save a backup first and restore it in Settings.</p>
+          <p>Installed version 2.x already? MySpace checks at startup and every six hours. Updates download in the background. Choose Restart now or quit the app fully, including from the tray, to install. You can also check in Settings → About.</p>
+        </details>
+        <details>
+          <summary>Can I use it without Windows?</summary>
+          <p>Use <a href="https://animee.space/">animee</a> for anime, <a href="https://cinemee.animee.space/">cinemee</a> for movies and TV, or <a href="https://mangee.animee.space/">mangee</a> for manga in your browser.</p>
+        </details>
       </div>
     </section>
-
-    <section class="features" aria-label="What you get">
-      <article>
-        <h2>Discord presence</h2>
-        <p>Your profile shows what you're on: <i>Watching Frieren · Episode 5 · 12:31 left</i>. Movies, shows and manga chapters too. Turn it off in Settings any time.</p>
-      </article>
-      <article>
-        <h2>No ads</h2>
-        <p>A built-in blocker with the same filter lists Brave uses stops ads, pop-ups and trackers, inside the video players too.</p>
-      </article>
-      <article>
-        <h2>Updates itself</h2>
-        <p>New features land on the sites the moment they ship, and the app quietly installs its own updates.</p>
-      </article>
-      <article>
-        <h2>All three, one login</h2>
-        <p>Sign in once. <kbd>Ctrl</kbd> + <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> jump between animee, cinemee and mangee. Your lists and progress follow you everywhere.</p>
-      </article>
-    </section>
-
-    <section class="note">
-      <h2>Installing</h2>
-      <ol>
-        <li>Open <b>my-space-setup.exe</b>. It installs in a few seconds, no questions asked.</li>
-        <li>If Windows says <i>“Windows protected your PC”</i>, choose <b>More info → Run anyway</b>. That shows for new apps that haven't paid Microsoft for a signing certificate yet.</li>
-        <li>Want the Discord card? Keep the Discord app open. That's it.</li>
-      </ol>
-    </section>
-
-    <footer class="foot">
-      <p>Made by <a href="https://animee.space/">animee space</a>. Rather use a browser? Every site works there too.</p>
-    </footer>
   </main>
+  <footer class="wrap"><span>MySpace</span><nav aria-label="Watch and read online"><a href="https://animee.space/">animee</a><a href="https://cinemee.animee.space/">cinemee</a><a href="https://mangee.animee.space/">mangee</a></nav></footer>
 </body>
 </html>

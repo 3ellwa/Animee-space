@@ -1,41 +1,46 @@
-// my.animee.space: the download page for the my space desktop app (desktop/).
+// my.animee.space: the download page for MySpace for Windows.
 //
 //   /              the page (public/sites/my/index.html, its my.css and my.js)
-//   /latest.json   newest release: { version, size, url, published } or { version: null }
-//   /download      straight to the newest installer on GitHub (or back to / if none yet)
+//   /latest.json   newest release: { version, size, url, published }
+//   /download      straight to the newest installer on GitHub
 //
 // Releases live on GitHub (3ellwa/Animee-space); the answer is kept at the edge 10 minutes.
 
 export const REPO = '3ellwa/Animee-space';
-export const INSTALLER = 'my-space-setup.exe';
+export const INSTALLER = 'MySpaceApp-win-Setup.exe';
+const releaseUrl = version => `https://github.com/${REPO}/releases/download/app-v${version}/${INSTALLER}`;
+// Always keep a working, verified installer when GitHub's shared API quota runs out.
+const fallback = { version: '2.1.0', url: releaseUrl('2.1.0'), size: null, published: null };
 
-/** The newest release's installer, from the GitHub API answer. */
+/** Electron uses GitHub's latest release. Velopack has a separate app-v channel. */
 export function pickRelease(json) {
-  const asset = (json?.assets || []).find((a) => a.name === INSTALLER);
-  if (!asset) return { version: null };
-  return {
-    version: String(json.tag_name || json.name || '').replace(/^v/, '') || null,
-    size: asset.size || null,
-    url: asset.browser_download_url,
-    published: json.published_at || null,
-  };
+  const releases = Array.isArray(json) ? json : [json];
+  for (const r of releases) {
+    const version = /^app-v(\d+\.\d+\.\d+)$/.exec(r?.tag_name)?.[1];
+    if (!version || r.draft || !Array.isArray(r.assets)) continue;
+    const url = releaseUrl(version);
+    const asset = r.assets.find(a => a.name === INSTALLER && a.browser_download_url === url);
+    if (asset) return { version, size: asset.size || null, url, published: r.published_at || null };
+  }
+  return { version: null };
 }
 
 export async function latestRelease(ctx) {
   const cache = globalThis.caches?.default;
-  const key = new Request('https://my.animee.space/__latest?v=1');
+  const key = new Request('https://my.animee.space/__latest?v=winui-2.1.0');
   const hit = cache && await cache.match(key).catch(() => null);
   if (hit) return hit.json();
-  let info = { version: null };
+  let info = fallback;
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases`, {
       headers: { 'User-Agent': 'animee-space', Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(3000),
     });
-    if (res.ok) info = pickRelease(await res.json());
-    else if (res.status !== 404) throw new Error(`GitHub ${res.status}`);
-  } catch {
-    return { version: null, unavailable: true }; // try again next time, don't cache a failure
-  }
+    if (res.ok) {
+      const found = pickRelease(await res.json());
+      if (found.url) info = found;
+    }
+  } catch { /* The verified Windows release remains available without the API. */ }
   if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(info), { headers: { 'Cache-Control': 'public, max-age=600', 'Content-Type': 'application/json' } })).catch(() => {}));
   return info;
 }
@@ -46,7 +51,7 @@ export async function handleMy(request, url, ctx, file) {
   if (url.pathname === '/latest.json') return json(await latestRelease(ctx));
   if (url.pathname === '/download') {
     const r = await latestRelease(ctx);
-    return Response.redirect(r.url || 'https://my.animee.space/', 302);
+    return Response.redirect(r.url, 302);
   }
   if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   const key = url.pathname === '/' ? '/index.html' : url.pathname;
