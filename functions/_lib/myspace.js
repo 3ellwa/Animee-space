@@ -10,11 +10,12 @@ export const REPO = 'Endermost/Animee-space';
 export const INSTALLER = 'MySpaceApp-win-Setup.exe';
 const releaseUrl = version => `https://github.com/${REPO}/releases/download/app-v${version}/${INSTALLER}`;
 // Always keep a working, verified installer when GitHub's shared API quota runs out.
-const fallback = { version: '2.1.0', url: releaseUrl('2.1.0'), size: null, published: null };
+const fallback = { version: '2.1.1', url: releaseUrl('2.1.1'), size: null, published: null };
 
 /** Electron uses GitHub's latest release. Velopack has a separate app-v channel. */
 export function pickRelease(json) {
-  const releases = Array.isArray(json) ? json : [json];
+  const releases = Array.isArray(json) ? [...json] : [json];
+  releases.sort((a, b) => String(b?.tag_name).localeCompare(String(a?.tag_name), "en", { numeric: true }));
   for (const r of releases) {
     const version = /^app-v(\d+\.\d+\.\d+)$/.exec(r?.tag_name)?.[1];
     if (!version || r.draft || !Array.isArray(r.assets)) continue;
@@ -27,7 +28,7 @@ export function pickRelease(json) {
 
 export async function latestRelease(ctx) {
   const cache = globalThis.caches?.default;
-  const key = new Request('https://my.endermost.space/__latest?v=endermost-winui-2.1.0');
+  const key = new Request('https://my.endermost.space/__latest?v=endermost-winui-2.1.1');
   const hit = cache && await cache.match(key).catch(() => null);
   if (hit) return hit.json();
   let info = fallback;
@@ -38,16 +39,16 @@ export async function latestRelease(ctx) {
     });
     if (res.ok) {
       const found = pickRelease(await res.json());
-      if (found.url) info = found;
+      if (found.url && found.version.localeCompare(fallback.version, 'en', { numeric: true }) >= 0) info = found;
     }
   } catch { /* The verified Windows release remains available without the API. */ }
-  if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(info), { headers: { 'Cache-Control': 'public, max-age=600', 'Content-Type': 'application/json' } })).catch(() => {}));
+  if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(info), { headers: { 'Cache-Control': 'public, max-age=120', 'Content-Type': 'application/json' } })).catch(() => {}));
   return info;
 }
 
 /** Answers every request on my.animee.space. `file(key, site)` serves a bundled file. */
 export async function handleMy(request, url, ctx, file) {
-  const json = (data) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' } });
+  const json = (data) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', 'Access-Control-Allow-Origin': '*' } });
   if (url.pathname === '/latest.json') return json(await latestRelease(ctx));
   if (url.pathname === '/download') {
     const r = await latestRelease(ctx);
