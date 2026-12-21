@@ -35,6 +35,8 @@
   <link rel="modulepreload" href="/js/views/discover.js">
 
   <link rel="modulepreload" href="/js/views/read.js">
+  <link rel="stylesheet" href="/css/endermost.css">
+  <script type="module" src="/js/endermost.js"></script>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -60,6 +62,7 @@
         <kbd class="search-key" aria-hidden="true">/</kbd>
         <div class="suggest" id="suggest" hidden></div>
       </form>
+      <button type="button" class="em-trigger" aria-label="Endermost products" aria-haspopup="dialog" aria-controls="em-products"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="1.8"/><circle cx="5" cy="12" r="1.8"/><circle cx="5" cy="19" r="1.8"/><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/><circle cx="19" cy="5" r="1.8"/><circle cx="19" cy="12" r="1.8"/><circle cx="19" cy="19" r="1.8"/></svg></button>
       <button class="menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false"><span></span><span></span></button>
     </div>
   </header>
@@ -73,6 +76,7 @@
           <span class="wordmark" aria-hidden="true">anim<svg class="wm-eyes" viewBox="0 0 48 24"><path class="eye" d="M3 20.5 L10 6 L17 20.5"/><path class="eye" d="M24 20.5 L31 6 L38 20.5"/><circle class="dot" cx="45" cy="20.6" r="2.9"/></svg></span>
         </a>
         <p class="footer-tag">watch anime. stay happy.</p>
+        <a class="em-credit" href="https://endermost.space/" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="125 98 592 547" width="16" height="16" aria-hidden="true"><g fill="#fff" fill-rule="evenodd"><path d="M157 445A253 253 0 1 1 638 445ZM162 459H699C650 561 540 628 410 628C300 628 202 561 162 459Z"/></g></svg> by Endermost</a>
       </div>
       <nav class="footer-links" aria-label="More">
         <a href="/az">A-Z list</a>
@@ -85,7 +89,7 @@
         <a href="/top/popular">Most popular</a>
         <a href="/random">Random</a>
         <a href="/watchlist?tab=history">History</a>
-        <a href="/settings">Settings</a>
+        <a href="/settings">Settings</a><a href="https://accounts.endermost.space/">Endermost Account</a><a href="mailto:support@endermost.space">Support</a><a href="https://endermost.space/privacy">Privacy</a>
         <a class="sibling-link" href="https://cinemee.endermost.space/">cinemee: movies &amp; TV ↗</a>
         <a class="app-link" href="https://my.endermost.space/">Get the app ↗</a>
       </nav>
@@ -93,5 +97,35 @@
   </footer>
 
   <div class="whisper" id="whisper" aria-hidden="true"><p>still there? <span class="kao">^^.</span></p></div>
+<dialog id="em-products" aria-labelledby="em-title"><div class="em-top"><strong id="em-title">Endermost</strong><button type="button" aria-label="Close products" autofocus>×</button></div><div class="em-grid"><a href="https://animee.endermost.space/" data-product="animee"><span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#C6FF3D"/><path d="M9 38 L16 26 L23 38 M31 38 L38 26 L45 38" fill="none" stroke="#08090A" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="53.5" cy="38.6" r="3.4" fill="#08090A"/></svg></span>Animee</a><a href="https://cinemee.endermost.space/" data-product="cinemee"><span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FF3D52"/><path d="M9 38 L16 26 L23 38 M31 38 L38 26 L45 38" fill="none" stroke="#08090A" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="53.5" cy="38.6" r="3.4" fill="#08090A"/></svg></span>Cinemee</a><a href="https://mangee.endermost.space/" data-product="mangee"><span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FFE81F"/><path d="M9 38 L16 26 L23 38 M31 38 L38 26 L45 38" fill="none" stroke="#08090A" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="53.5" cy="38.6" r="3.4" fill="#08090A"/></svg></span>Mangee</a><a href="https://my.endermost.space/" data-product="my"><span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#fff"/><path d="M9 38 L16 26 L23 38 M31 38 L38 26 L45 38" fill="none" stroke="#000" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="53.5" cy="38.6" r="3.4" fill="#000"/></svg></span>MySpace</a><a href="https://vesper.endermost.space/" data-product="vesper"><span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E2447"/>
+      <stop offset="1" stop-color="#0B0E17"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.45" cy="0.55" r="0.5">
+      <stop offset="0" stop-color="#F2A65A" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#F2A65A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ember" gradientUnits="userSpaceOnUse" x1="190" y1="210" x2="820" y2="840">
+      <stop offset="0" stop-color="#FFD29A"/>
+      <stop offset="0.55" stop-color="#F2A65A"/>
+      <stop offset="1" stop-color="#E0704A"/>
+    </linearGradient>
+    <mask id="crescent">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <circle cx="636" cy="416" r="256" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#night)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#glow)"/>
+  <circle cx="504" cy="524" r="316" fill="url(#ember)" mask="url(#crescent)"/>
+  <g fill="url(#ember)">
+    <rect x="524" y="440" width="44" height="120" rx="22"/>
+    <rect x="600" y="375" width="44" height="250" rx="22"/>
+    <rect x="676" y="410" width="44" height="180" rx="22"/>
+    <rect x="752" y="455" width="44" height="90" rx="22"/>
+  </g>
+</svg></span>Vesper</a><span>Dusk<small>Upcoming</small></span></div><div class="em-links"><a href="https://accounts.endermost.space/">Endermost Account</a><a href="mailto:support@endermost.space">Support</a><a href="https://endermost.space/privacy">Privacy</a></div></dialog>
 </body>
 </html>

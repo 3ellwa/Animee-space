@@ -53,7 +53,8 @@ export async function handleMy(request, url, ctx, file) {
     const r = await latestRelease(ctx);
     return Response.redirect(r.url, 302);
   }
-  if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (url.pathname === '/sitemap.xml') return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://my.endermost.space/</loc></url></urlset>', { headers: { 'Content-Type': 'application/xml; charset=utf-8' } });
+  if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\nSitemap: https://my.endermost.space/sitemap.xml\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   const key = url.pathname === '/' ? '/index.html' : url.pathname;
   if (key.startsWith('/sites/')) return null;
   // The page and its own files, plus the shared fonts.

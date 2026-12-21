@@ -51,12 +51,12 @@ export async function viewNew(alive) {
 // A small bar under the menu after an update, with the dated list one tap away. "Got it" hides it
 // until the next update (per browser).
 export const NEWS = IS_MANGEE ? [
-  ['Dec 21', ['You can now bookmark mangee.endermost.space. Sign in there to see your saved list.']],
+  ['Dec 21', ['Open the nine-dot menu to switch products. Find Endermost Account in Account and Settings.', 'You can now bookmark mangee.endermost.space. Sign in there to see your saved list.']],
   ['Dec 20', ['Get the redesigned MySpace for Windows at my.endermost.space']],
   ['Dec 17', ["Manage site analytics in Settings", "Explore writers and artists from manga pages", "Find creators and save searches under Search → Saved", "Filter by chapter language", "Changing chapters quickly keeps the right pages on screen","Your last page is saved when you leave the reader","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
   ['Nov 25', ['Welcome to mangee: manga from MangaDex, with the same lists, sync and pop-ups', 'Read by scrolling or one page at a time', 'Your exact page is saved', 'Arabic chapters in Settings', 'One account for animee, cinemee and mangee']],
 ] : IS_CINEMEE ? [
-  ['Dec 21', ['You can now bookmark cinemee.endermost.space. Sign in there to see your saved list.']],
+  ['Dec 21', ['Open the nine-dot menu to switch products. Find Endermost Account in Account and Settings.', 'You can now bookmark cinemee.endermost.space. Sign in there to see your saved list.']],
   ['Dec 20', ['Get the redesigned MySpace for Windows at my.endermost.space']],
   ['Dec 18', ["Add titles to your watch queue and rearrange them in My List","Choose homepage rows, hide episode spoilers or try the Arabic interface in Settings","Opt in on each device to sync your last ten viewed titles","Report catalogue problems from title pages and use picture in picture on supported video players","Missing seasons no longer shift later episode numbers"]],
   ['Dec 17', ["Choose a viewing profile in Account, with its own list, progress and accent color","Filter actor credits by decade, browse franchise guides and set release reminders","Find public parties in Tonight, lock a room or vote on what’s next","Import Letterboxd or Trakt exports in Settings and vote on Requests","See trending movies and shows by day, week and month, plus Egypt","Find hidden gems and new credits from people you follow","Open Community to publish a profile, follow friends and share watchlists","Join episode discussions or post reviews with spoiler covers","Year in review starts counting on this browser. Supported players remember subtitle choices and retry stalls.","Manage site analytics in Settings", "Movies in a collection now keep the whole player and its controls on screen", "Search for people and movie collections", "Follow actors and check for new credits under Search → Saved", "Save searches and filter by original language", "Tap an actor to explore their movies and TV shows","Open Full cast & crew for directors, writers and more","Jump to episode 1 in the selected season or type S2E4","Back returns you to the cast card you opened","Switching servers keeps your latest choice","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
@@ -66,7 +66,7 @@ export const NEWS = IS_MANGEE ? [
   ['Nov 22', ['Seasons on TV pages, and season by season in the episode list', 'Hover a poster for its trailer', 'Share a moment: a link that opens at the exact minute', 'Continue on animee, right here', 'Real air times for TV', 'IMDb and Rotten Tomatoes scores', 'Search and remove items in History']],
   ['Nov 21', ['Welcome to cinemee: movies and TV, with the same lists, sync and pop-ups as animee', 'Up next stays in fullscreen', 'Save any title from its poster', 'Hide genres you skip']],
 ] : [
-  ['Dec 21', ['You can now bookmark animee.endermost.space. Sign in there to see your saved list.']],
+  ['Dec 21', ['Open the nine-dot menu to switch products. Find Endermost Account in Account and Settings.', 'You can now bookmark animee.endermost.space. Sign in there to see your saved list.']],
   ['Dec 20', ['Get the redesigned MySpace for Windows at my.endermost.space']],
   ['Dec 18', ["Find R+ anime such as Cyberpunk: Edgerunners in search and filter by R+","Add titles to your watch queue and rearrange them in My List","Choose homepage rows, hide episode spoilers or try the Arabic interface in Settings","Opt in on each device to sync your last ten viewed titles","Report catalogue problems from title pages and use picture in picture on supported video players"]],
   ['Dec 17', ["Create viewing profiles in Account for separate lists and progress","Try Tonight for a single mood pick, explore franchise guides and save calendar reminders","Join a public watch party, lock your room or vote on the next title","Vote for titles on Requests and check milestones in Stats","Browse trending anime by day, week and month, plus Egypt","Find hidden gems and new credits from studios and actors you follow","Open Community to publish a profile, follow friends and share watchlists","Discuss episodes and hide spoilers in reviews","Year in review starts counting on this browser. Supported players remember subtitle choices and retry stalls.","Manage site analytics in Settings", "Tap a character, voice actor or studio to explore their work", "Switch between Japanese and English voices when available", "Find people and studios in Search. Open Saved to check for new credits", "Switching servers keeps your latest choice","Clearing progress also resets watched ticks across devices","Repeated backup imports no longer duplicate history","Guest lists stay separate when you sign in. Transfer yours with a backup in Settings."]],
@@ -77,7 +77,7 @@ export const NEWS = IS_MANGEE ? [
   ['Nov 21', ['Resume where you stopped on 3ellwa, with Start over', 'Auto skip intros and outros', 'Up next stays in fullscreen', 'Save any show from its poster', 'Select mode on My list', 'Hide genres you skip', '← → jump 10 seconds', 'Follow shows from the schedule', 'Picked for you on the home page']],
   ['Earlier', ['New-episode pop-ups', 'My Anime hub with Requests', 'Continue on any device', 'Short server names']],
 ];
-export const NEWS_VERSION = `${BRAND.name}-${NEWS[0][0]}-analytics${IS_MANGEE ? '' : IS_CINEMEE ? '-quality' : '-ratings'}`;
+export const NEWS_VERSION = `${BRAND.name}-${NEWS[0][0]}-endermost-menu${IS_MANGEE ? '' : IS_CINEMEE ? '-quality' : '-ratings'}`;
 export function showNews(config={}) {
   const published=config.news&&(!config.newsAt||config.newsAt<=Date.now());
   const entries=published?[[new Date(config.newsAt||config.updated).toLocaleDateString('en',{month:'short',day:'numeric'}),[config.news]],...NEWS]:NEWS;
@@ -149,6 +149,12 @@ export function hubHead(active) {
 export function addHub(active) {
   app.querySelector('.hub-head')?.remove();
   app.insertAdjacentHTML('afterbegin', hubHead(active));
+  if (active === 'settings' || active === 'account') {
+    const panel = document.createElement('section');
+    panel.className = 'em-settings';
+    panel.innerHTML = '<div><strong>Endermost Account</strong><p class="card-meta">Manage your dashboard profile, security and Vesper link. Your list stays here.</p></div><div class="em-links"><a href="https://accounts.endermost.space/#profile">Profile</a><a href="https://accounts.endermost.space/#sessions">Security</a><a href="https://accounts.endermost.space/#products">Products</a><a href="https://accounts.endermost.space/#privacy">Data</a></div>';
+    app.querySelector('.hub-head').after(panel);
+  }
   document.getElementById('how-toggle').onclick = () => {
     const box = document.getElementById('how');
     box.hidden = !box.hidden;

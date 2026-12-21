@@ -1,4 +1,6 @@
-## December 21, 2026 — Endermost addresses
+## December 21, 2026 — Endermost products and discovery
+
+- Add the product launcher, shared account links, publisher metadata, MySpace sitemap and public manga titles in the sitemap. No API or database changes.
 
 All three catalogues and MySpace now link to Endermost. The original Animee address remains available.
 

@@ -175,7 +175,7 @@ export function render(html, page, site = 'animee') {
     `<meta name="twitter:title" content="${title}">`,
     `<meta name="twitter:description" content="${description}">`,
     `<meta name="twitter:image" content="${image}">`,
-    ...(page.ld || []).map((data) => `<script type="application/ld+json">${ldJson(data)}</script>`),
+    ...(page.ld || []).map((data) => `<script type="application/ld+json">${ldJson(data['@type'] === 'WebSite' ? { ...data, publisher: {"@type":"Organization","@id":"https://endermost.space/#organization","name":"Endermost","url":"https://endermost.space/"} } : data)}</script>`),
   ].filter(Boolean).join('\n  ');
   let out = html
     .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)

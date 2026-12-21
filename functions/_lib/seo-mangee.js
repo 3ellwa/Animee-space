@@ -31,7 +31,7 @@ export async function describe(url, env) {
   const parts = url.pathname.split('/').filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const [first, second, third] = parts;
   const image = ORIGIN + '/og.png';
-  if (!first) return { status: 200, title: STATIC[''][0], description: DEFAULT_DESC, canonical: ORIGIN + '/', image, imageIsWide: true };
+  if (!first) return { status: 200, title: STATIC[''][0], description: DEFAULT_DESC, canonical: ORIGIN + '/', ld: [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE, url: ORIGIN + '/' }], image, imageIsWide: true };
   if (STATIC[first] && !second) {
     const [title, description] = STATIC[first];
     return { status: 200, title: `${title} · ${SITE}`, description, canonical: ORIGIN + '/' + first, image, imageIsWide: true, robots: first === 'search' && url.search ? 'noindex, follow' : null };
@@ -66,6 +66,7 @@ export async function describe(url, env) {
       image: a.cover ? ORIGIN + a.cover : image,
       imageIsWide: !a.cover,
       type: 'book',
+      ld: [{ '@context': 'https://schema.org', '@type': 'BookSeries', name: a.title, url: ORIGIN + path }],
       noscript: `<noscript><article><h1>${esc(a.title)}</h1><p>${esc(clip(a.description, 900))}</p><p><a href="/watch/${a.id}?ep=1">Read chapter 1</a></p></article></noscript>`,
     };
   }
@@ -77,7 +78,14 @@ export function robots() {
     `Sitemap: ${ORIGIN}/sitemap.xml`, ''].join('\n');
 }
 
-export async function sitemap() {
-  const urls = ['/', '/search', ...Object.keys(LISTS).map((k) => `/top/${k}`)];
+export async function sitemap(env = {}) {
+  const urls = Object.keys(STATIC).map(k => '/' + k).concat(Object.keys(LISTS).map(k => '/top/' + k));
+  if (env.DB) {
+    mangadex.useEnv(env);
+    // Only public, readable catalogue entries. Never derive URLs from user libraries.
+    const list = await mangadex.getList('popular', 20).catch(() => null);
+    const paths = (list?.results || []).filter(a => a.title && Number.isSafeInteger(a.id)).map(titlePath);
+    urls.push(...new Set(paths));
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc></url>`).join('\n')}\n</urlset>\n`;
 }
