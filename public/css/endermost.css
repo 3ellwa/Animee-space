@@ -21,3 +21,22 @@
 .em-credit{font-size:13px;color:#bebebe;margin-top:10px}
 @media(max-width:600px){.nav .nav-inner{gap:5px;padding-inline:8px}.em-trigger{width:36px}.nav-search input{min-width:0}.nav-search kbd{display:none}}
 @media(max-width:380px){.nav .logo .wordmark{display:none}#em-products{padding:12px}}
+
+/* The product stays in the lead. Only the full-page loader carries the credit. */
+.nav .wordmark {position:relative;padding-bottom:15px}
+.nav .wordmark::after,#app>.loader:only-child::after{
+  content:"";display:block;background:url('/icons/by-endermost.svg') left center/contain no-repeat;
+  width:79px;height:12px;opacity:.76
+}
+.nav .wordmark::after{position:absolute;bottom:0;left:1px}
+#app>.loader:only-child::after{width:106px;height:16px;margin-top:24px}
+.footer .em-credit{display:inline-flex;align-items:center;min-height:32px;opacity:.78}
+.em-credit:hover{opacity:1}
+.em-top #em-title{display:flex}
+.em-settings strong{display:flex;align-items:center;gap:9px}
+.em-company,.em-company nav,.em-sign{display:flex;align-items:center;flex-wrap:wrap}
+.em-company{border-top:1px solid #ffffff20;margin-top:32px;padding-top:20px;justify-content:space-between;gap:10px 28px;color:#aaa;font-size:13px}
+.em-company nav{gap:0 20px}
+.em-company nav a{padding:12px 0;color:inherit}
+.em-company nav a:hover{color:#fff}
+@media(max-width:750px){.em-company{display:grid;justify-content:start}.em-company nav{gap:0 16px}}

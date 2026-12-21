@@ -67,3 +67,9 @@ footer{border-top:1px solid #222;padding:24px 0;color:#aaa;font-size:14px}
   footer{flex-wrap:wrap;gap:14px}
 }
 @media(prefers-reduced-motion:reduce){.download{transition:none}.download:hover{transform:none}}
+.brand span{display:grid;gap:3px;line-height:1}
+.brand svg{width:83px;height:auto;opacity:.8}
+footer .em-company{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;width:100%;gap:16px}
+footer .em-company nav{flex-wrap:wrap;gap:0 18px}
+footer .em-sign{display:flex}
+@media(max-width:420px){.brand svg{width:72px}header nav{gap:12px}}
