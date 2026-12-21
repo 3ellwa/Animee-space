@@ -204,6 +204,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="2">
                         <TextBlock x:Name="VersionInfo" />
+                        <TextBlock Style="{StaticResource MutedTextStyle}" Text="by Endermost" />
                         <TextBlock x:Name="UpdateInfo" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">

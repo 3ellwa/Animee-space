@@ -54,7 +54,7 @@ function createWindow() {
     minHeight: 500,
     backgroundColor: '#0b0d0a',
     autoHideMenuBar: true,
-    title: 'my space',
+    title: 'MySpace by Endermost',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
