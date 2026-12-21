@@ -78,14 +78,17 @@ export function robots() {
     `Sitemap: ${ORIGIN}/sitemap.xml`, ''].join('\n');
 }
 
+export function publicTitlePaths(rows) {
+  return [...new Set(rows.filter(a => a.title && /^[1-9][0-9]*$/.test(String(a.id))).map(titlePath))];
+}
+
 export async function sitemap(env = {}) {
   const urls = Object.keys(STATIC).map(k => '/' + k).concat(Object.keys(LISTS).map(k => '/top/' + k));
   if (env.DB) {
     mangadex.useEnv(env);
     // Only public, readable catalogue entries. Never derive URLs from user libraries.
     const list = await mangadex.getList('popular', 20).catch(() => null);
-    const paths = (list?.results || []).filter(a => a.title && Number.isSafeInteger(a.id)).map(titlePath);
-    urls.push(...new Set(paths));
+    urls.push(...publicTitlePaths(list?.results || []));
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc></url>`).join('\n')}\n</urlset>\n`;
 }

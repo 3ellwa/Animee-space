@@ -88,7 +88,7 @@ async function page(request, url, ctx, site = "animee", env = {}) {
 
 async function sitemap(url, ctx, env = {}) {
   const cache = globalThis.caches?.default;
-  const key = new Request(url.origin + "/sitemap.xml?__v=2", { method: "GET" });
+  const key = new Request(url.origin + "/sitemap.xml?__v=3", { method: "GET" });
   const hit = cache && await cache.match(key).catch(() => null);
   if (hit) return new Response(hit.body, hit);
   const response = new Response(await seo.sitemap(siteOf(url.href), env), { headers: { "Content-Type": TYPES[".xml"], "Cache-Control": "public, max-age=21600" } });
