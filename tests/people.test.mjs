@@ -52,7 +52,7 @@ test('Cinemee person routes preserve identity, merge roles and filter adult work
   );
   assert.equal(profile.works[0].roles.length, 2);
   assert.equal((await api('person/invalid')).status, 404);
-  const link = 'https://cinemee.animee.space/person/tmdb/1/same-name';
+  const link = 'https://cinemee.endermost.space/person/tmdb/1/same-name';
   assert.equal((await describe(new URL(link), env)).canonical, link);
   assert.equal((await describe(new URL(link.replace('same-name', 'old')), env)).redirect, link);
 });

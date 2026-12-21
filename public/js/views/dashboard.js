@@ -21,9 +21,9 @@ const buttons = [
   'Infrastructure',
 ];
 const origins = {
-  animee: 'https://animee.space',
-  cinemee: 'https://cinemee.animee.space',
-  mangee: 'https://mangee.animee.space',
+  animee: 'https://animee.endermost.space',
+  cinemee: 'https://cinemee.endermost.space',
+  mangee: 'https://mangee.endermost.space',
 };
 const fmt = (t) => new Date(t * 1000).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' });
 const shift = (s, n) => new Date(Date.parse(s) + 86400000 * n).toISOString().slice(0, 10);

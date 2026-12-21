@@ -1,3 +1,4 @@
+import { legacyRedirect, transfer } from "./functions/_lib/transfer.js";
 import { maintain } from "./functions/_lib/dashboard.js";
 import { handleParty } from "./functions/_lib/party.js";
 import { onRequest } from "./functions/api/[[path]].js";
@@ -105,6 +106,9 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
+    const redirect = legacyRedirect(request, url);
+    if (redirect) return redirect;
+    if (url.pathname.startsWith("/move/")) return transfer(request, env);
     // my.animee.space: the desktop app's download page (functions/_lib/myspace.js).
     if (/^my\./.test(url.hostname)) {
       return (await handleMy(request, url, ctx, file)) || new Response("Not found", { status: 404, headers: { "X-Robots-Tag": "noindex" } });

@@ -26,6 +26,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (url.pathname.startsWith('/move/')) return;
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {

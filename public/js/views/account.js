@@ -159,6 +159,8 @@ export function viewAccountPage(query) {
         <a class="tab${mode === 'register' ? ' on' : ''}" href="/account?mode=register">Create account</a>
       </div>
       <p class="card-meta">Guest lists stay separate. To transfer yours, download a backup in Settings before signing in, then restore it after signing in.</p>
+      ${mode === 'login' && ['animee.endermost.space','cinemee.endermost.space','mangee.endermost.space'].includes(location.hostname)
+        ? '<a class="btn" target="_self" href="/move/start?to=/account">Continue from animee.space</a>' : ''}
       <form id="auth-form" class="auth-form">
         <label>Username<input class="input" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+"></label>
         <label>Password<input class="input" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required minlength="8" maxlength="128"></label>

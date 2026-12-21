@@ -50,7 +50,7 @@ export async function boot() {
     source =
       !host || host === location.hostname
         ? 'direct'
-        : host.endsWith('animee.space')
+        : (host.endsWith('animee.space') || host.endsWith('.endermost.space'))
           ? 'sibling'
           : /google|bing|yahoo|duckduckgo/.test(host)
             ? 'search'
@@ -75,7 +75,7 @@ export async function boot() {
     const a = e.target.closest('a[href]');
     if (!a) return;
     if (a.hostname !== location.hostname) {
-      if (a.hostname.endsWith('animee.space')) event('cross', a.hostname);
+      if (a.hostname.endsWith('animee.space') || a.hostname.endsWith('.endermost.space')) event('cross', a.hostname);
       return;
     }
     if (location.pathname === '/' && !e.target.closest('button,[data-save],.x')) {

@@ -1,3 +1,7 @@
+## December 21, 2026 — Endermost addresses
+
+All three catalogues and MySpace now link to Endermost. The original Animee address remains available.
+
 ## December 20, 2026 — Repository transfer
 
 - Windows and Electron release links now use Endermost/Animee-space. Rotate the Windows metadata cache so previously cached owner links expire independently. No database changes.

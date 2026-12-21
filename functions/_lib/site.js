@@ -10,7 +10,7 @@ export const SITES = {
     id: 'animee',
     name: 'animee',
     title: 'animee space',
-    origin: 'https://animee.space',
+    origin: 'https://animee.endermost.space',
     word: 'anim', // the wordmark is "anim" + the ^^. eyes
     themeColor: '#08090A',
   },
@@ -18,7 +18,7 @@ export const SITES = {
     id: 'cinemee',
     name: 'cinemee',
     title: 'cinemee',
-    origin: 'https://cinemee.animee.space',
+    origin: 'https://cinemee.endermost.space',
     word: 'cinem',
     themeColor: '#08090A',
   },
@@ -26,7 +26,7 @@ export const SITES = {
     id: 'mangee',
     name: 'mangee',
     title: 'mangee',
-    origin: 'https://mangee.animee.space',
+    origin: 'https://mangee.endermost.space',
     word: 'mang',
     themeColor: '#08090A',
   },
@@ -80,7 +80,7 @@ export function brandShell(html, site) {
     ['<a href="/az">A-Z list</a>', ''],
     ['<a href="/top/airing">Top airing</a>', '<a href="/top/airing">On TV this week</a>'],
     ['<a href="/top/popular">Most popular</a>', '<a href="/top/popular">Trending</a>'],
-    ['<a class="sibling-link" href="https://cinemee.animee.space/">cinemee: movies &amp; TV ↗</a>', '<a class="sibling-link" href="https://animee.space/">animee: anime ↗</a>'],
+    ['<a class="sibling-link" href="https://cinemee.endermost.space/">cinemee: movies &amp; TV ↗</a>', '<a class="sibling-link" href="https://animee.endermost.space/">animee: anime ↗</a>'],
     ['<p class="footer-tag">watch movies. stay happy.</p>', '<p class="footer-tag">watch movies. stay happy.</p>\n        ' + TMDB_CREDIT],
   ];
   let out = html;
@@ -102,7 +102,7 @@ function brandMangee(html) {
     ['<a href="/az">A-Z list</a>', ''],
     ['<a href="/schedule">Schedule</a>', ''],
     ['<a href="/top/airing">Top airing</a>', '<a href="/top/airing">Latest updates</a>'],
-    ['<a class="sibling-link" href="https://cinemee.animee.space/">cinemee: movies &amp; TV ↗</a>', '<a class="sibling-link" href="https://animee.space/">animee: anime ↗</a>'],
+    ['<a class="sibling-link" href="https://cinemee.endermost.space/">cinemee: movies &amp; TV ↗</a>', '<a class="sibling-link" href="https://animee.endermost.space/">animee: anime ↗</a>'],
     ['<p class="footer-tag">read manga. stay happy.</p>', '<p class="footer-tag">read manga. stay happy.</p>\n        ' + MANGADEX_CREDIT],
   ];
   let out = html;

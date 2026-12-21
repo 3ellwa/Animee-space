@@ -7,7 +7,7 @@ import { SITES } from './site.js';
 import * as cinemeeSeo from './seo-cinemee.js';
 import * as mangeeSeo from './seo-mangee.js';
 
-export const ORIGIN = 'https://animee.space';
+export const ORIGIN = 'https://animee.endermost.space';
 const SITE = 'animee';
 const OG_IMAGE = ORIGIN + '/og.png';
 const DEFAULT_DESC = 'Watch anime in sub and dub, keep your list and your place in every show, and see what airs this week. Free, with no account needed.';

@@ -12,15 +12,18 @@ import * as tenrai from './providers/tenrai.js';
 import * as tmdb from './providers/tmdb.js';
 import * as mangadex from './providers/mangadex.js';
 
+const origins = ['animee','cinemee','mangee'].map(site => 'https://' + site + '.endermost.space');
 /** The other site's origin for a request URL: animee.space <-> cinemee.animee.space. */
 export function siblingOrigin(requestUrl) {
   const url = new URL(requestUrl);
+  if (origins.includes(url.origin)) return origins[url.origin === origins[1] ? 0 : 1];
   const host = url.host.startsWith('cinemee.') ? url.host.slice('cinemee.'.length) : `cinemee.${url.host}`;
   return `${url.protocol}//${host}`;
 }
 /** Every sister site's origin except this one (animee, cinemee and mangee, same scheme and port). */
 export function sisterOrigins(requestUrl) {
   const url = new URL(requestUrl);
+  if (origins.includes(url.origin)) return origins.filter(origin => origin !== url.origin);
   const base = url.host.replace(/^(cinemee|mangee)\./, '');
   return [base, `cinemee.${base}`, `mangee.${base}`].filter((h) => h !== url.host).map((h) => `${url.protocol}//${h}`);
 }

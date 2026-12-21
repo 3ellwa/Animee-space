@@ -19,7 +19,8 @@ export const WORDS = IS_MANGEE
 // The sister sites (animee.space, cinemee.animee.space, mangee.animee.space; *.localhost in
 // development). SIBLING is the one this site points to first (promo card, Continue on…).
 const baseHost = location.host.replace(/^(cinemee|mangee)\./, '');
-const site = (sub) => `${location.protocol}//${sub ? `${sub}.` : ''}${baseHost}`;
+const endermost = ['animee.space','animee.endermost.space','cinemee.endermost.space','mangee.endermost.space'].includes(location.hostname);
+const site = (sub) => endermost ? 'https://' + (sub || 'animee') + '.endermost.space' : `${location.protocol}//${sub ? `${sub}.` : ''}${baseHost}`;
 export const SIBLINGS = {
   animee: { origin: site(''), name: 'animee', what: 'anime', pitch: 'Anime, the same way: your lists, sync, Up next and new-episode pop-ups. In lime.' },
   cinemee: { origin: site('cinemee'), name: 'cinemee', what: 'movies and TV', pitch: 'Movies and TV, the same way: your lists, sync, Up next and new-episode pop-ups. In red.' },

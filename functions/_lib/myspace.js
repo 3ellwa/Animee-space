@@ -27,7 +27,7 @@ export function pickRelease(json) {
 
 export async function latestRelease(ctx) {
   const cache = globalThis.caches?.default;
-  const key = new Request('https://my.animee.space/__latest?v=endermost-winui-2.1.0');
+  const key = new Request('https://my.endermost.space/__latest?v=endermost-winui-2.1.0');
   const hit = cache && await cache.match(key).catch(() => null);
   if (hit) return hit.json();
   let info = fallback;
